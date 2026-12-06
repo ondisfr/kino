@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kam dnes večer</title>
+<style>
+:root{--bg:#0f0e13;--card:#1a1822;--line:#2b2836;--tx:#f1eff7;--mu:#9b97ab;--ac:#ff7a45;--ac2:#b66cff;color-scheme:dark}
+@media (prefers-color-scheme:light){:root{--bg:#f6f4fa;--card:#fff;--line:#e3dfee;--tx:#1b1824;--mu:#6c6780;color-scheme:light}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<style>
+header{padding:16px 16px 8px;position:sticky;top:0;background:var(--bg);z-index:5}
+h1{font-size:22px;letter-spacing:-.3px}
+.sub{color:var(--mu);font-size:13px;margin-top:2px}
+.seg{display:flex;gap:6px;margin-top:12px}
+.seg button{flex:1;padding:10px 6px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-weight:600}
+.seg button.on{background:linear-gradient(135deg,var(--ac),var(--ac2));border-color:transparent;color:#fff}
+.tabs{display:flex;gap:6px;margin-top:10px}
+.tabs button{padding:7px 14px;border-radius:99px;border:1px solid var(--line);font-size:14px;color:var(--mu)}
+.tabs button.on{color:var(--tx);border-color:var(--ac)}
+.opt{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:var(--mu)}
+</style>
+<h1>Kam dnes večer</h1>
+
+<div class="seg" id="cat">
+<button class="on" data-c="film">Filmy</button>
+<button data-c="divadlo">Divadla</button>
+<button data-c="vystava">Výstavy</button>
+</div>
+<div class="tabs" id="tabs">
+<button class="on" data-t="dnes">Dnes</button>
+<button data-t="tyden">Tento týden</button>
+<button data-t="mesic">Tento měsíc</button>
+</div>
+</header>
+
+<main id="main">
+<style>
+main{padding:8px 16px 40px;display:grid;gap:12px}
+.card{position:relative;display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px;text-align:left;width:100%}
+.poster{flex:0 0 84px;height:126px;border-radius:10px;display:flex;align-items:flex-end;padding:8px;font-weight:800;font-size:13px;line-height:1.1;color:#fff;overflow:hidden;word-break:break-word}
+.info{min-width:0;flex:1}
+.t{font-weight:700;font-size:16px}
+.m{font-size:12px;color:var(--mu);margin-top:2px}
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;margin-top:6px}
+.b3{background:#ff7a45;color:#fff}.b2{background:#b66cff;color:#fff}.b1{background:var(--line);color:var(--tx)}.b0{background:transparent;border:1px solid var(--line);color:var(--mu)}
+.rate{position:absolute;right:12px;bottom:10px;display:flex;gap:8px;font-size:11px;font-weight:700;color:var(--mu)}
+.rate b{color:var(--tx)}
+.rate .na{opacity:.45}
+.card{padding-bottom:28px}
+.card .chips{padding-right:0}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.chip{font-size:12px;padding:3px 8px;border-radius:8px;background:var(--bg);border:1px solid var(--line)}
+.empty{color:var(--mu);text-align:center;padding:40px 10px}
+.note{font-size:12px;color:var(--mu);margin-top:8px;line-height:1.5}
+</style>
+</main>
+
+<div id="sheet" hidden>
+<style>
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;display:flex;align-items:flex-end}
+#sheet[hidden]{display:none}
+.panel{background:var(--bg);width:100%;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(24px + env(safe-area-inset-bottom))}
+.panel h2{font-size:20px}
+.panel p{margin-top:10px;font-size:15px}
+.day{margin-top:14px;font-size:13px;font-weight:700;color:var(--mu)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.row small{color:var(--mu)}
+.close{float:right;font-size:22px;color:var(--mu)}
+</style>
+<div class="panel" id="panel"></div>
+</div>
+
+<script>
+const CIN={S:'Světozor',A:'Aero',O:'Bio Oko',L:'Lucerna',P:'Pilotů',R:'Přítomnost',K:'Kavalírka',T:'Atlas','35':'Kino 35',E:'Edison Filmhub'};
+// [název, podtitulek, synopse, shoda 0-3, viděno, herci]
+let F={},D={};
+const EF='English friendly';
+// snapshot: den -> [čas, kino, film, štítek] (od 17:00)
+
+const DN=['Ne','Po','Út','St','Čt','Pá','So'];
+const pad=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const now=new Date(), today=ds(now);
+const plus=n=>{const d=new Date(now);d.setDate(d.getDate()+n);return ds(d)};
+const lab=s=>{const [y,m,d]=s.split('-').map(Number);return DN[new Date(y,m-1,d).getDay()]+' '+d+'. '+m+'.'};
+const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
+let tab='dnes',cat='film';
+const $=id=>document.getElementById(id);
+const inRange=s=>tab==='dnes'?s===today:tab==='tyden'?(s>=today&&s<=plus(6)):(s>=today&&s.slice(0,7)===today.slice(0,7));
+function collect(){
+  const m={};
+  for(const day of Object.keys(D).sort()){ if(!inRange(day))continue;
+    for(const [t,c,f,tag] of D[day]){(m[f]=m[f]||[]).push({day,t,c,tag});}}
+  let keys=Object.keys(m);
+  keys=keys.filter(k=>!(F[k]||[])[4]);
+  keys.sort((a,b)=>((F[b]||[])[3]||0)-((F[a]||[])[3]||0)||(m[a][0].day+m[a][0].t).localeCompare(m[b][0].day+m[b][0].t));
+  return {m,keys};
+}
+const rt=f=>{const r=f[6]||[];const x=(l,v)=>'<span'+(v==null?' class="na"':'')+'>'+l+' <b>'+(v==null?'–':v)+'</b></span>';return '<div class="rate">'+x('RT',r[0]!=null?r[0]+'%':null)+x('MC',r[1])+'</div>'};
+const TL=['Bez odhadu vkusu','Střední shoda','Vysoká shoda','Velmi vysoká shoda'];
+function render(){
+  const main=$('main');
+  const keep=main.querySelector('style');
+  main.innerHTML='';main.appendChild(keep);
+  if(cat!=='film'){
+    main.insertAdjacentHTML('beforeend','<div class="empty">'+(cat==='divadlo'?'Divadla':'Výstavy')+' přidáme v dalším kroku.<br>Nejdřív doladíme filmy.</div>');return;}
+  const {m,keys}=collect();
+  if(!keys.length){
+    main.insertAdjacentHTML('beforeend','<div class="empty">Na tohle období není v uloženém programu nic od 17:00.<br><small>Program je uložen k 3. 12. 2026 a sahá do 22. 12.</small></div>');
+  }
+  for(const k of keys){
+    const f=F[k]||[k];const tier=f[3]||0;const list=m[k];
+    const shown=list.slice(0,5).map(s=>'<span class="chip">'+(tab==='dnes'?'':lab(s.day)+' ')+s.t+' · '+CIN[s.c]+'</span>').join('');
+    const more=list.length>5?'<span class="chip">+'+(list.length-5)+'</span>':'';
+    const h=hue(k);const ph=f[7]?'<div class="poster" style="background:url('+f[7]+') center/cover"></div>':'<div class="poster" style="background:linear-gradient(160deg,hsl('+h+',70%,42%),hsl('+((h+60)%360)+',65%,22%))">'+f[0]+'</div>';
+    main.insertAdjacentHTML('beforeend','<button class="card" data-k="'+k+'">'+ph+'<div class="info"><div class="t">'+f[0]+'</div>'+(f[1]?'<div class="m">'+f[1]+'</div>':'')+(f[5]?'<div class="m">'+f[5]+'</div>':'')+'<div class="chips">'+shown+more+'</div></div>'+rt(f)+'</button>');
+  }
+}
+function openSheet(k){
+  const f=F[k]||[k];const {m}=collect();const list=(m[k]||[]);
+  let byDay={};for(const s of list)(byDay[s.day]=byDay[s.day]||[]).push(s);
+  let h='<button class="close" id="x" aria-label="Zavřít">×</button><h2>'+f[0]+'</h2>'+(f[1]?'<div class="m">'+f[1]+'</div>':'')+(f[5]?'<div class="m">Hrají: '+f[5]+'</div>':'')+'<p>'+(f[2]&&f[2].trim()?f[2]:'Synopse zatím chybí, doplním v dalším kole.')+'</p>';
+  for(const d of Object.keys(byDay)){h+='<div class="day">'+lab(d)+'</div>';
+    for(const s of byDay[d])h+='<div class="row"><span>'+s.t+' · '+CIN[s.c]+'</span><small>'+(s.tag||'')+'</small></div>';}
+  $('panel').innerHTML=h;$('sheet').hidden=false;$('x').onclick=()=>$('sheet').hidden=true;
+}
+$('main').addEventListener('click',e=>{const b=e.target.closest('.card');if(b)openSheet(b.dataset.k)});
+$('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('sheet').hidden=true});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.t;[...$('tabs').children].forEach(x=>x.classList.toggle('on',x===b));render()});
+$('cat').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cat=b.dataset.c;[...$('cat').children].forEach(x=>x.classList.toggle('on',x===b));$('tabs').style.display=cat==='film'?'flex':'none';render()});
+fetch('data.json?'+Date.now()).then(r=>r.json()).then(j=>{F=j.F;D=j.D;render()}).catch(()=>{document.getElementById('main').textContent='Data se nepodařilo načíst.'});
+</script>
+</body>
+</html>
