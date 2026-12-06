@@ -20,6 +20,9 @@ jobs:
         run: |
           npm install --no-save --no-package-lock cheerio
           node scripts/scrape.mjs
+      - name: Stáhnout program divadel
+        continue-on-error: true
+        run: node scripts/scrape-divadla.mjs
       - name: Doplnit plakáty, herce a hodnocení
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
@@ -29,6 +32,6 @@ jobs:
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          git add data.json
+          git add data.json divadla.json
           git diff --cached --quiet || git commit -m "Aktualizace dat"
           git push
