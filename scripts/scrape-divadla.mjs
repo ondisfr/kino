@@ -19,7 +19,7 @@ async function get(url) {
   return r.text();
 }
 
-export const VENUES = { Z: "Na zábradlí", W: "Švandovo divadlo", H: "Studio Hrdinů", V: "Venuše ve Švehlovce", J: "Jatka78", D: "Dejvické divadlo", K: "Činoherní klub", L: "Divadlo v Dlouhé", P: "Pod Palmovkou", Y: "Ypsilonka", A: "Alfredvedvoře" };
+export const VENUES = { Z: "Na zábradlí", W: "Švandovo divadlo", H: "Studio Hrdinů", V: "Venuše ve Švehlovce", J: "Jatka78", D: "Dejvické divadlo", K: "Činoherní klub", L: "Divadlo v Dlouhé", P: "Pod Palmovkou", Y: "Ypsilonka", A: "Alfredvedvoře", F: "La Fabrika", C: "Divadlo v Celetné", N: "Ponec" };
 
 // Divadlo Na zábradlí: .event-item, datum v kotvě id="eventD-M-RRRR" těsně před ním
 export function zabradli(html) {
@@ -229,6 +229,56 @@ export function ypsilonka(html, todayIso) {
   return out;
 }
 
+// La Fabrika: .programRow, datum a čas jsou v odkazu (…-2026-12-07-19-30-00)
+export function fabrika(html) {
+  const $ = cheerio.load(html);
+  const out = [];
+  $(".programRow").each((_, el) => {
+    const c = $(el);
+    const h = c.find("a.programRow-link").first().attr("href") || "";
+    const m = h.match(/(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})/);
+    const title = clean(c.find(".programRow-content-title").first().text());
+    if (!m || !title) return;
+    out.push({ date: m[1] + "-" + m[2] + "-" + m[3], time: m[4] + ":" + m[5], venue: "F", url: abs(h, "https://www.lafabrika.cz/"), title, sub: clean(c.find(".programRow-content-subtitle").first().text()), tag: clean(c.find(".programRow-status-venue").first().text()), img: abs(c.find("img").first().attr("src"), "https://www.lafabrika.cz/") });
+  });
+  return out;
+}
+
+// Divadlo v Celetné: li.dvc-upcoming__item, jen scény Divadlo v Celetné a Klubovna
+export function celetna(html, todayIso) {
+  const $ = cheerio.load(html);
+  const out = [];
+  $("li.dvc-upcoming__item").each((_, el) => {
+    const c = $(el);
+    const stage = clean(c.find(".dvc-upcoming__stage").text());
+    if (!/Divadlo v Celetné|Klubovna/i.test(stage)) return;
+    const dm = clean(c.find(".dvc-upcoming__date").first().text()).match(/(\d{1,2})\.\s*(\d{1,2})\./);
+    const t = hhmm(c.find(".dvc-upcoming__time").first().text());
+    const a = c.find(".dvc-upcoming__name a").first();
+    const title = clean(a.text());
+    if (!dm || !t || !title) return;
+    out.push({ date: roll(+dm[1], +dm[2], todayIso), time: t, venue: "C", url: abs(a.attr("href"), "https://divadlovceletne.cz/"), title, sub: "", tag: stage.replace(/MÍSTO\s*/i, "").replace(/SOUBOR\s*/i, "· ") });
+  });
+  return out;
+}
+
+// Ponec (Tanec Praha): .mkdf-event-list-item, jen večerní představení
+export function ponec(html) {
+  const $ = cheerio.load(html);
+  const out = [];
+  $(".mkdf-event-list-item").each((_, el) => {
+    const c = $(el);
+    const txt = clean(c.find(".mkdf-eli-title-holder").text());
+    const m = txt.match(/(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s*-\s*(\d{1,2}:\d{2})/);
+    const title = clean(c.find(".mkdf-eli-title").first().text());
+    if (!m || !title) return;
+    const t = hhmm(m[4]);
+    if (t < "16:00") return;
+    out.push({ date: m[3] + "-" + p2(m[2]) + "-" + p2(m[1]), time: t, venue: "N", url: abs(c.find(".mkdf-eli-title a").first().attr("href"), "https://divadloponec.cz/"), title, sub: clean(c.find("h6 strong").first().text()), tag: clean(txt.slice(txt.indexOf(m[0]) + m[0].length)) });
+  });
+  return out;
+}
+
 const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 
 export function merge(db, items, todayIso) {
@@ -297,6 +347,9 @@ async function main() {
     ["Divadlo v Dlouhé", async () => dlouha(await get("https://www.divadlovdlouhe.cz/program/"), t)],
     ["Alfredvedvoře", async () => alfred(await get("https://www.alfredvedvore.cz/cs/program/"), t)],
     ["Pod Palmovkou", async () => { const o = []; for (const [mm, yy] of monthsFrom(t, 5)) { try { o.push(...palmovka(await get(`https://divadlopodpalmovkou.cz/program/${p2(mm)}-${yy}`), t)); } catch (e) {} } return o; }],
+    ["La Fabrika", async () => fabrika(await get("https://www.lafabrika.cz/cs/program"))],
+    ["Divadlo v Celetné", async () => celetna(await get("https://divadlovceletne.cz/program/"), t)],
+    ["Ponec", async () => ponec(await get("https://divadloponec.cz/cs/events"))],
     ["Ypsilonka", async () => { const o = []; for (const [mm] of monthsFrom(t, 6)) { try { o.push(...ypsilonka(await get(`https://www.ypsilonka.cz/program-a-nakup/mesic/${mm}`), t)); } catch (e) {} } return o; }],
   ];
   for (const [name, fn] of sources) {
