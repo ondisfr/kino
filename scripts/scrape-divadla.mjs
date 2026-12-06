@@ -19,7 +19,7 @@ async function get(url) {
   return r.text();
 }
 
-export const VENUES = { Z: "Na zábradlí", W: "Švandovo divadlo", H: "Studio Hrdinů", V: "Venuše ve Švehlovce", J: "Jatka78" };
+export const VENUES = { Z: "Na zábradlí", W: "Švandovo divadlo", H: "Studio Hrdinů", V: "Venuše ve Švehlovce", J: "Jatka78", D: "Dejvické divadlo", K: "Činoherní klub", L: "Divadlo v Dlouhé", P: "Pod Palmovkou", Y: "Ypsilonka", A: "Alfredvedvoře" };
 
 // Divadlo Na zábradlí: .event-item, datum v kotvě id="eventD-M-RRRR" těsně před ním
 export function zabradli(html) {
@@ -120,6 +120,115 @@ export function jatka(html, todayIso) {
   return out;
 }
 
+const monthsFrom = (todayIso, n) => {
+  const y = +todayIso.slice(0, 4), m = +todayIso.slice(5, 7);
+  const out = [];
+  for (let i = 0; i < n; i++) out.push([((m - 1 + i) % 12) + 1, y + Math.floor((m - 1 + i) / 12)]);
+  return out;
+};
+// Weby, které ukazují jen den v měsíci: měsíc se začíná dnešním a při poklesu dne se posune o jedna
+function rollRows(rows, todayIso, venue) {
+  let mon = +todayIso.slice(5, 7), yr = +todayIso.slice(0, 4), prev = 0;
+  return rows.map((r) => {
+    if (r.d < prev) { mon++; if (mon > 12) { mon = 1; yr++; } }
+    prev = r.d;
+    return { date: yr + "-" + p2(mon) + "-" + p2(r.d), time: r.t, venue, url: r.url || "", title: r.title, sub: r.sub || "", tag: r.tag || "" };
+  });
+}
+
+// Dejvické divadlo: tabulka, <td> den v týdnu, den, čas, název
+export function dejvice(html, todayIso) {
+  const $ = cheerio.load(html);
+  const rows = [];
+  $("tr").each((_, el) => {
+    const tds = $(el).find("td");
+    if (tds.length < 4) return;
+    const d = parseInt(clean($(tds[1]).text()), 10);
+    const t = hhmm($(tds[2]).text());
+    const a = $(tds[3]).find("a").first();
+    const title = clean(a.text() || $(tds[3]).text());
+    if (!d || !t || !title) return;
+    rows.push({ d, t, title, url: abs(a.attr("href"), "https://www.dejvickedivadlo.cz/"), tag: clean($(tds[3]).find(".sold").text()) });
+  });
+  return rollRows(rows, todayIso, "D");
+}
+
+// Alfredvedvoře: tr.term-row "ČT 10 18:00 NÁZEV"
+export function alfred(html, todayIso) {
+  const $ = cheerio.load(html);
+  const rows = [];
+  $("tr.term-row").each((_, el) => {
+    const m = clean($(el).text()).match(/^(?:PO|ÚT|ST|ČT|PÁ|SO|NE)\s+(\d{1,2})\s+(\d{1,2}[:.]\d{2})\s+(.+)$/i);
+    if (!m) return;
+    rows.push({ d: +m[1], t: hhmm(m[2]), title: m[3], url: abs($(el).find("a").first().attr("href"), "https://www.alfredvedvore.cz/") });
+  });
+  return rollRows(rows, todayIso, "A");
+}
+
+// Činoherní klub: .inscenace s .datum "7. 12. po 19:30"
+export function cinohernak(html, todayIso) {
+  const $ = cheerio.load(html);
+  const out = [];
+  $(".inscenace").each((_, el) => {
+    const c = $(el);
+    const m = clean(c.find(".datum").first().text()).match(/(\d{1,2})\.\s*(\d{1,2})\.\s*\S+\s+(\d{1,2}[:.]\d{2})\s*(.*)$/);
+    const title = clean(c.find("h4").first().text());
+    if (!m || !title) return;
+    out.push({ date: roll(+m[1], +m[2], todayIso), time: hhmm(m[3]), venue: "K", url: abs(c.find("h4 a").first().attr("href"), "https://cinoherniklub.cz/"), title, sub: clean(c.find("p strong").first().text()), tag: clean(m[4]) });
+  });
+  return out;
+}
+
+// Divadlo v Dlouhé: article.component__item
+export function dlouha(html, todayIso) {
+  const $ = cheerio.load(html);
+  const out = [];
+  $("article.component__item").each((_, el) => {
+    const c = $(el);
+    const m = clean(c.find(".component__bottom .component__date").first().text()).match(/(\d{1,2})\.\s*(\d{1,2})\.\s+(\d{1,2}[:.]\d{2})/);
+    const title = clean(c.find("h2.component__label").first().text());
+    if (!m || !title) return;
+    const top = c.find(".component__top").first().clone();
+    top.find(".component__date").remove();
+    out.push({ date: roll(+m[1], +m[2], todayIso), time: hhmm(m[3]), venue: "L", url: abs(c.find("h2 a").first().attr("href"), "https://www.divadlovdlouhe.cz/"), title, sub: clean(c.find(".component__text strong").first().text()), tag: clean(top.text()) });
+  });
+  return out;
+}
+
+// Divadlo Pod Palmovkou: stránka měsíce /program/MM-RRRR, li s day_in_month / month_and_time / main_info
+export function palmovka(html, todayIso) {
+  const $ = cheerio.load(html);
+  const out = [];
+  $("li").each((_, el) => {
+    const li = $(el);
+    const dayEl = li.find('[class*="day_in_month"]').first();
+    if (!dayEl.length) return;
+    const d = parseInt(clean(dayEl.text()), 10);
+    const mt = clean(li.find('[class*="month_and_time"]').first().text());
+    const mon = monthNo(mt), t = hhmm(mt);
+    const title = clean(li.find("h3").first().text());
+    if (!d || !mon || !t || !title) return;
+    out.push({ date: roll(d, mon, todayIso), time: t, venue: "P", url: abs(li.find('a[class*="main_info"]').first().attr("href"), "https://divadlopodpalmovkou.cz/"), title, sub: clean(li.find("h4").first().text()), tag: clean(li.find("p").first().text()) });
+  });
+  return out;
+}
+
+// Ypsilonka: .list--item, datum a čas v <b>, plakát v img.list--image
+export function ypsilonka(html, todayIso) {
+  const $ = cheerio.load(html);
+  const out = [];
+  $(".list--item").each((_, el) => {
+    const c = $(el);
+    const bs = c.find(".list--author b");
+    const dm = clean($(bs[0]).text()).match(/(\d{1,2})\.\s*(\d{1,2})\./);
+    const t = hhmm($(bs[1]).text());
+    const title = clean(c.find(".list--title").first().text());
+    if (!dm || !t || !title) return;
+    out.push({ date: roll(+dm[1], +dm[2], todayIso), time: t, venue: "Y", url: abs(c.find(".list--title a").first().attr("href"), "https://www.ypsilonka.cz/"), title, sub: "", tag: "", img: abs(c.find("img.list--image").first().attr("src"), "https://www.ypsilonka.cz/") });
+  });
+  return out;
+}
+
 const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 
 export function merge(db, items, todayIso) {
@@ -132,10 +241,12 @@ export function merge(db, items, todayIso) {
   }
   for (const d of Object.keys(db.D)) if (d < todayIso) delete db.D[d];
   for (const i of items) {
+    if (i.date < todayIso) continue;
     const key = norm(i.title);
     if (!db.F[key]) db.F[key] = [i.title, i.sub];
     else if (i.sub && !db.F[key][1]) db.F[key][1] = i.sub;
     (db.U = db.U || {})[key] = i.url || db.U[key] || "";
+    if (i.img && db.F[key][7] == null) db.F[key][7] = i.img;
     (db.D[i.date] = db.D[i.date] || []).push([i.time, i.venue, key, i.tag || ""]);
   }
   for (const d of Object.keys(db.D)) db.D[d].sort((a, b) => a[0].localeCompare(b[0]));
@@ -181,6 +292,12 @@ async function main() {
     ["Studio Hrdinů", async () => hrdinu(await get("https://studiohrdinu.cz/cs/program/"), t)],
     ["Venuše ve Švehlovce", async () => venuse(await get("https://www.venuse-ve-svehlovce.cz/"), t)],
     ["Jatka78", async () => jatka(await get("https://www.jatka78.cz/cs/program"), t)],
+    ["Dejvické divadlo", async () => dejvice(await get("https://www.dejvickedivadlo.cz/program"), t)],
+    ["Činoherní klub", async () => cinohernak(await get("https://cinoherniklub.cz/divadlo/"), t)],
+    ["Divadlo v Dlouhé", async () => dlouha(await get("https://www.divadlovdlouhe.cz/program/"), t)],
+    ["Alfredvedvoře", async () => alfred(await get("https://www.alfredvedvore.cz/cs/program/"), t)],
+    ["Pod Palmovkou", async () => { const o = []; for (const [mm, yy] of monthsFrom(t, 5)) { try { o.push(...palmovka(await get(`https://divadlopodpalmovkou.cz/program/${p2(mm)}-${yy}`), t)); } catch (e) {} } return o; }],
+    ["Ypsilonka", async () => { const o = []; for (const [mm] of monthsFrom(t, 6)) { try { o.push(...ypsilonka(await get(`https://www.ypsilonka.cz/program-a-nakup/mesic/${mm}`), t)); } catch (e) {} } return o; }],
   ];
   for (const [name, fn] of sources) {
     try {
