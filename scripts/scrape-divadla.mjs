@@ -19,7 +19,7 @@ async function get(url) {
   return r.text();
 }
 
-export const VENUES = { Z: "Na zábradlí", W: "Švandovo divadlo", H: "Studio Hrdinů", V: "Venuše ve Švehlovce", J: "Jatka78", D: "Dejvické divadlo", K: "Činoherní klub", L: "Divadlo v Dlouhé", P: "Pod Palmovkou", Y: "Ypsilonka", A: "Alfredvedvoře", F: "La Fabrika", C: "Divadlo v Celetné", N: "Ponec", T: "Studio Alta" };
+export const VENUES = { Z: "Na zábradlí", W: "Švandovo divadlo", H: "Studio Hrdinů", V: "Venuše ve Švehlovce", J: "Jatka78", D: "Dejvické divadlo", K: "Činoherní klub", L: "Divadlo v Dlouhé", P: "Pod Palmovkou", Y: "Ypsilonka", A: "Alfredvedvoře", F: "La Fabrika", C: "Divadlo v Celetné", N: "Ponec", T: "Studio Alta", I: "Divadlo Disk", E: "Divadlo Letí" };
 
 // Divadlo Na zábradlí: .event-item, datum v kotvě id="eventD-M-RRRR" těsně před ním
 export function zabradli(html) {
@@ -295,6 +295,43 @@ export function alta(html, todayIso) {
   return out;
 }
 
+// Divadlo Disk: tabulka programu, <td> den v týdnu, datum "20.12.", čas, název
+export function disk(html, todayIso) {
+  const $ = cheerio.load(html);
+  const out = [];
+  $("tr").each((_, el) => {
+    const tds = $(el).find("td");
+    if (tds.length < 4) return;
+    const dm = clean($(tds[1]).text()).match(/(\d{1,2})\.\s*(\d{1,2})\./);
+    const t = hhmm($(tds[2]).text());
+    const a = $(tds[3]).find("a").first();
+    const title = clean(a.text());
+    if (!dm || !t || !title) return;
+    out.push({ date: roll(+dm[1], +dm[2], todayIso), time: t, venue: "I", url: abs(a.attr("href"), "https://www.divadlodisk.cz/"), title, sub: "", tag: "" });
+  });
+  return out;
+}
+
+// Obecná stránka místa na GoOut: události jsou v JSON-LD (name, startDate, url, image)
+export function goout(html, venue) {
+  const $ = cheerio.load(html);
+  const out = [];
+  const fmt = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  $('script[type="application/ld+json"]').each((_, el) => {
+    let j;
+    try { j = JSON.parse($(el).text()); } catch (e) { return; }
+    for (const x of [].concat(j)) {
+      if (!x || !x.startDate || !x.name || !/Event/.test(JSON.stringify(x["@type"] || ""))) continue;
+      const d = new Date(x.startDate);
+      if (isNaN(d)) continue;
+      const p = fmt.format(d);
+      const img = Array.isArray(x.image) ? x.image[0] : x.image;
+      out.push({ date: p.slice(0, 10), time: p.slice(11, 16), venue, url: typeof x.url === "string" ? x.url : "", title: clean(x.name), sub: "", tag: "", img: typeof img === "string" ? img : "" });
+    }
+  });
+  return out;
+}
+
 const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 
 export function merge(db, items, todayIso) {
@@ -367,6 +404,8 @@ async function main() {
     ["Divadlo v Celetné", async () => celetna(await get("https://divadlovceletne.cz/program/"), t)],
     ["Ponec", async () => ponec(await get("https://divadloponec.cz/cs/events"))],
     ["Studio Alta", async () => alta(await get("https://studioalta.cz/"), t)],
+    ["Divadlo Disk", async () => disk(await get("https://www.divadlodisk.cz/program"), t)],
+    ["Divadlo Letí", async () => goout(await get("https://goout.net/cs/divadlo-leti/pzbhkpf/events/"), "E")],
     ["Ypsilonka", async () => { const o = []; for (const [mm] of monthsFrom(t, 6)) { try { o.push(...ypsilonka(await get(`https://www.ypsilonka.cz/program-a-nakup/mesic/${mm}`), t)); } catch (e) {} } return o; }],
   ];
   for (const [name, fn] of sources) {
