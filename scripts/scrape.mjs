@@ -135,17 +135,100 @@ async function edison(today) {
   return out;
 }
 
-// Atlas: stránka ukazuje jen dnešek, další dny se dotahují dynamicky
+const addDays = (iso, n) => new Date(new Date(iso + "T12:00:00Z").getTime() + n * 864e5).toISOString().slice(0, 10);
+
+// Atlas: dnešek je na stránce, další dny se dotahují po týdnech přes ajax_get_program.php
 async function atlas(today) {
-  const $ = cheerio.load(await get("https://www.kinoatlaspraha.cz/"));
   const out = [];
-  $("div.program_highlight div.line").each((_, el) => {
-    const line = $(el);
+  const $0 = cheerio.load(await get("https://www.kinoatlaspraha.cz/"));
+  $0("div.program_highlight div.line").each((_, el) => {
+    const line = $0(el);
     const time = hhmm(line.find(".program_date .time").first().text());
     const title = clean(line.find(".title a").first().text());
-    const tag = clean(line.find(".tags .tag").map((_, t) => $(t).text()).get().join(", "));
+    const tag = clean(line.find(".tags .tag").map((_, t) => $0(t).text()).get().join(", "));
     if (time && title) out.push({ date: today, time, cin: "T", title, tag, info: {} });
   });
+  let from = today;
+  for (let i = 0; i < 4; i++) {
+    const url = "https://www.kinoatlaspraha.cz/ajax_get_program.php?date=" + encodeURIComponent(from + " 23:59:00") + "&lang=cz&tag=&location=&searchtext=";
+    const $ = cheerio.load(await get(url));
+    let date = null, maxDate = from;
+    $(".line").each((_, el) => {
+      const line = $(el);
+      if (line.hasClass("date")) {
+        const t = clean(line.text());
+        if (/^dnes$/i.test(t)) date = today;
+        else if (/^zítra$/i.test(t)) date = addDays(today, 1);
+        else { const d = dm(t); date = d ? isoFrom(d[0], d[1], today) : null; }
+        if (date && date > maxDate) maxDate = date;
+        return;
+      }
+      if (!line.hasClass("event") || !date) return;
+      const time = hhmm(line.find(".time").first().text());
+      const title = clean(line.find(".title a").first().text());
+      const tag = clean(line.find(".tags .tag.language").map((_, t) => $(t).text()).get().join(", "));
+      if (time && title) out.push({ date, time, cin: "T", title, tag, info: {} });
+    });
+    if (maxDate <= from) break;
+    from = maxDate;
+  }
+  return out;
+}
+
+async function ponrepo(today) {
+  const $ = cheerio.load(await get("https://nfa.cz/cs/kino-ponrepo/program/program"));
+  const out = [];
+  $(".event-group").each((_, g) => {
+    const m = clean($(g).find("h2").first().text()).match(/(\d{1,2})\/(\d{1,2})/);
+    if (!m) return;
+    const date = isoFrom(+m[1], +m[2], today);
+    $(g).find(".event-item--main-list").each((_, it) => {
+      const time = hhmm($(it).find(".event-item__date").first().text());
+      const title = clean($(it).find(".event-item__title").first().text());
+      if (time && title) out.push({ date, time, cin: "N", title, tag: "", info: {} });
+    });
+  });
+  return out;
+}
+
+async function dlabacov() {
+  const j = JSON.parse(await get("https://dlabacov.cz/wp-json/bitterend/v1/events/list?language=cs"));
+  const out = [];
+  for (const [y, months] of Object.entries(j.data || {}))
+    for (const [mo, days] of Object.entries(months))
+      for (const [key, evs] of Object.entries(days)) {
+        const [d, m2] = key.split(".").map(Number);
+        const date = `${y}-${p2(m2 || mo)}-${p2(d)}`;
+        for (const ev of evs) {
+          const time = hhmm(ev.time);
+          if (time && ev.name) out.push({ date, time, cin: "D", title: clean(ev.name), tag: (ev.audio || []).join(", "), info: {} });
+        }
+      }
+  return out;
+}
+
+// Evald: web je v Next.js, termíny jsou v datech na stránce každé akce
+async function evald() {
+  const home = cheerio.load(await get("https://www.evald.cz/"));
+  const links = new Map();
+  home('a[href^="/akce/"]').each((_, a) => {
+    const href = home(a).attr("href");
+    if (!links.has(href)) links.set(href, clean(home(a).text()));
+  });
+  const fmt = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const re = /"names":\{"en":(?:null|"[^"]*"),"sk":(?:null|"[^"]*"),"cs":(?:null|"([^"]*)")[^}]*\},"startsAt":"([^"]+)"/g;
+  const out = [];
+  for (const [href, linkTitle] of links) {
+    try {
+      const html = (await get("https://www.evald.cz" + href)).replace(/\\"/g, '"');
+      let m;
+      while ((m = re.exec(html))) {
+        const [date, time] = fmt.format(new Date(m[2])).split(" ");
+        out.push({ date, time, cin: "V", title: m[1] || linkTitle, tag: "", info: {} });
+      }
+    } catch { /* jedna akce navíc nevadí */ }
+    await new Promise((r) => setTimeout(r, 150));
+  }
   return out;
 }
 
@@ -160,6 +243,9 @@ export const SOURCES = (today) => [
   ["Kino 35", () => kino35(today)],
   ["Edison Filmhub", () => edison(today)],
   ["Atlas", () => atlas(today)],
+  ["Ponrepo", () => ponrepo(today)],
+  ["Dlabačov", () => dlabacov()],
+  ["Evald", () => evald()],
 ];
 
 // ---------- sloučení ----------
