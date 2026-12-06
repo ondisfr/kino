@@ -19,7 +19,7 @@ async function get(url) {
   return r.text();
 }
 
-export const VENUES = { Z: "Na zábradlí", W: "Švandovo divadlo", H: "Studio Hrdinů", V: "Venuše ve Švehlovce", J: "Jatka78", D: "Dejvické divadlo", K: "Činoherní klub", L: "Divadlo v Dlouhé", P: "Pod Palmovkou", Y: "Ypsilonka", A: "Alfredvedvoře", F: "La Fabrika", C: "Divadlo v Celetné", N: "Ponec" };
+export const VENUES = { Z: "Na zábradlí", W: "Švandovo divadlo", H: "Studio Hrdinů", V: "Venuše ve Švehlovce", J: "Jatka78", D: "Dejvické divadlo", K: "Činoherní klub", L: "Divadlo v Dlouhé", P: "Pod Palmovkou", Y: "Ypsilonka", A: "Alfredvedvoře", F: "La Fabrika", C: "Divadlo v Celetné", N: "Ponec", T: "Studio Alta" };
 
 // Divadlo Na zábradlí: .event-item, datum v kotvě id="eventD-M-RRRR" těsně před ním
 export function zabradli(html) {
@@ -279,6 +279,22 @@ export function ponec(html) {
   return out;
 }
 
+// Studio Alta: na úvodní straně article.compact-schedule-item (nejbližší termíny)
+export function alta(html, todayIso) {
+  const $ = cheerio.load(html);
+  const out = [];
+  $("article.compact-schedule-item").each((_, el) => {
+    const c = $(el);
+    const dm = clean(c.find(".compact-schedule-item__date").first().text()).match(/(\d{1,2})\.\s*(\d{1,2})\./);
+    const t = hhmm(c.find(".compact-schedule-item__time").first().text());
+    const a = c.find("h3 a").first();
+    const title = clean(a.text());
+    if (!dm || !t || !title) return;
+    out.push({ date: roll(+dm[1], +dm[2], todayIso), time: t, venue: "T", url: abs(a.attr("href"), "https://studioalta.cz/"), title, sub: "", tag: c.find(".tag__text").map((_, x) => clean($(x).text())).get().join(" · "), img: abs(c.find("img").first().attr("src"), "https://studioalta.cz/") });
+  });
+  return out;
+}
+
 const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 
 export function merge(db, items, todayIso) {
@@ -350,6 +366,7 @@ async function main() {
     ["La Fabrika", async () => fabrika(await get("https://www.lafabrika.cz/cs/program"))],
     ["Divadlo v Celetné", async () => celetna(await get("https://divadlovceletne.cz/program/"), t)],
     ["Ponec", async () => ponec(await get("https://divadloponec.cz/cs/events"))],
+    ["Studio Alta", async () => alta(await get("https://studioalta.cz/"), t)],
     ["Ypsilonka", async () => { const o = []; for (const [mm] of monthsFrom(t, 6)) { try { o.push(...ypsilonka(await get(`https://www.ypsilonka.cz/program-a-nakup/mesic/${mm}`), t)); } catch (e) {} } return o; }],
   ];
   for (const [name, fn] of sources) {
