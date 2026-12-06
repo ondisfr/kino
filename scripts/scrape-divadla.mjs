@@ -33,7 +33,7 @@ export function zabradli(html) {
     const title = clean(it.find(".event-item-title").first().text());
     const cta = clean(it.find(".event-item-cta").text()).toLowerCase();
     if (!m || !t || !title || /zrušeno/.test(cta)) return;
-    out.push({ date: `${m[3]}-${p2(m[2])}-${p2(m[1])}`, time: t, venue: "Z", title, sub: "", tag: clean(it.find(".event-item-tags").text()) });
+    out.push({ date: `${m[3]}-${p2(m[2])}-${p2(m[1])}`, time: t, venue: "Z", url: it.find(".event-item-title").first().attr("href") || "", title, sub: "", tag: clean(it.find(".event-item-tags").text()) });
   });
   return out;
 }
@@ -53,7 +53,7 @@ export function svandovo(html, todayIso) {
     if ((new Date(date) - new Date(todayIso)) / 864e5 < -90) date = `${y + 1}-${p2(dm[2])}-${p2(dm[1])}`;
     const author = clean(c.find(".card__author").first().text());
     const strongs = c.find(".text--semi-small strong").map((_, s) => clean($(s).text())).get().filter((x) => x && x !== "•");
-    out.push({ date, time: t, venue: "W", title, sub: author, tag: strongs.join(" · ") });
+    out.push({ date, time: t, venue: "W", url: ((h) => (h ? new URL(h, "https://www.svandovodivadlo.cz/").href : ""))(c.find(".card__title a").first().attr("href")), title, sub: author, tag: strongs.join(" · ") });
   });
   return out;
 }
@@ -73,12 +73,39 @@ export function merge(db, items, todayIso) {
     const key = norm(i.title);
     if (!db.F[key]) db.F[key] = [i.title, i.sub];
     else if (i.sub && !db.F[key][1]) db.F[key][1] = i.sub;
+    (db.U = db.U || {})[key] = i.url || db.U[key] || "";
     (db.D[i.date] = db.D[i.date] || []).push([i.time, i.venue, key, i.tag || ""]);
   }
   for (const d of Object.keys(db.D)) db.D[d].sort((a, b) => a[0].localeCompare(b[0]));
   const used = new Set(Object.values(db.D).flat().map((e) => e[2]));
   for (const k of Object.keys(db.F)) if (!used.has(k)) delete db.F[k];
+  for (const k of Object.keys(db.U || {})) if (!db.F[k]) delete db.U[k];
   return [...replaced];
+}
+
+// Plakát a popis z detailu hry (og:image, og:description). Stahuje se jen u her, které je ještě nemají.
+export async function posters(db, limit = 60) {
+  const todo = Object.keys(db.F).filter((k) => db.F[k][7] == null && db.U && db.U[k]).slice(0, limit);
+  let got = 0;
+  let i = 0;
+  async function worker() {
+    while (i < todo.length) {
+      const k = todo[i++];
+      try {
+        const $ = cheerio.load(await get(db.U[k]));
+        let img = $('meta[property="og:image"]').attr("content") || "";
+        if (img) img = new URL(img, db.U[k]).href;
+        const desc = clean($('meta[property="og:description"]').attr("content") || "");
+        db.F[k][7] = img;
+        if (desc && !db.F[k][2]) db.F[k][2] = desc;
+        if (img) got++;
+      } catch (e) {
+        db.F[k][7] = "";
+      }
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  return got + "/" + todo.length;
 }
 
 async function main() {
@@ -102,6 +129,7 @@ async function main() {
   db.venues = VENUES;
   const rep = merge(db, all, t);
   console.log("Sloučeno:", all.length, "představení, scény:", rep.join(" "));
+  console.log("Plakáty:", await posters(db));
   db.updated = new Date().toISOString();
   fs.writeFileSync(file, JSON.stringify(db));
 }
