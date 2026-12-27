@@ -404,14 +404,26 @@ export async function posters(db, limit = 60) {
 }
 
 // Doplní popis, plakát a tvůrce z detailu hry (obecně, bez ohledu na web). Každá hra se zkouší jen jednou.
+const hostDesc = {};
+async function genericDesc(url) {
+  const o = new URL(url).origin;
+  if (!(o in hostDesc)) {
+    try {
+      const $ = cheerio.load(await get(o + "/"));
+      hostDesc[o] = clean($('meta[property="og:description"]').attr("content") || $('meta[name="description"]').attr("content") || "");
+    } catch (e) { hostDesc[o] = ""; }
+  }
+  return hostDesc[o];
+}
+
 export async function details(db, limit = 200) {
   db.G = db.G || {};
-  const todo = Object.keys(db.F).filter((k) => db.U && db.U[k] && db.G[k] !== 3 && (!db.F[k][2] || !db.F[k][1] || !db.F[k][7])).slice(0, limit);
+  const todo = Object.keys(db.F).filter((k) => db.U && db.U[k] && db.G[k] !== 4 && (!db.F[k][2] || !db.F[k][1] || !db.F[k][7])).slice(0, limit);
   let i = 0, got = 0;
   async function worker() {
     while (i < todo.length) {
       const k = todo[i++];
-      db.G[k] = 3;
+      db.G[k] = 4;
       try {
         const $ = cheerio.load(await get(db.U[k]));
         const f = db.F[k];
@@ -427,10 +439,12 @@ export async function details(db, limit = 200) {
         $("script,style,nav,header,footer,noscript").remove();
         if (!f[2]) {
           let d = meta('meta[property="og:description"]') || (meta('meta[name="description"]').length >= 40 ? meta('meta[name="description"]') : "");
+          if (d && d === (await genericDesc(db.U[k]))) d = "";
           if (!d) {
             const ps = $("p").map((_, x) => clean($(x).text())).get().filter((t) => t.length > 25 && t.length < 1200 && !/cookies|©|^Režie|^Hrají|Premiéra|vstupenk/i.test(t));
             const big = ps.filter((t) => t.length > 90).sort((a, b) => b.length - a.length)[0];
-            d = big || ps.slice(0, 4).join(" ");
+            const leaf0 = $("body *").contents().filter((_, n) => n.type === "text").map((_, n) => clean(n.data)).get().filter((t) => t.length > 90 && t.length < 900 && !/cookies|©|^Režie|^Hrají|vstupenk/i.test(t)).sort((a, b) => b.length - a.length)[0] || "";
+            d = big || leaf0 || ps.slice(0, 4).join(" ");
             if (d.length < 60) d = "";
             if (!d) {
               const leaf = $("div,td,li,span,section").filter((_, x) => $(x).children().length === 0).map((_, x) => clean($(x).text())).get().filter((t) => t.length > 90 && t.length < 900 && !/cookies|©|^Režie|^Hrají|vstupenk/i.test(t));
