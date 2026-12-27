@@ -99,16 +99,32 @@ const now=new Date(), today=ds(now);
 const plus=n=>{const d=new Date(now);d.setDate(d.getDate()+n);return ds(d)};
 const lab=s=>{const [y,m,d]=s.split('-').map(Number);return DN[new Date(y,m-1,d).getDay()]+' '+d+'. '+m+'.'};
 const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
-let tab='dnes',cat='film',vf=new Set(),q='',lim=15,vo=false;
+let tab='dnes',cat='film',vf=new Set(),q='',lim=15,vo=false,TOT={};
 const $=id=>document.getElementById(id);
 const inRange=s=>tab==='dnes'?s===today:tab==='tyden'?(s>=today&&s<=plus(6)):(s>=today&&s.slice(0,7)===today.slice(0,7));
 const cf=()=>cat==='film'?F:FD;
 const cn=c=>cat==='film'?CIN[c]:(VEN[c]||c);
-// Algoritmus vkusu pro divadla: váhy scén (0-5), klíčová slova a jména (+), rodinné a komerční věci (-). Uprav podle sebe.
-const VW={Z:5,H:5,A:5,V:4,J:4,N:4,I:4,E:4,S:4,Y:4,W:3,L:3,F:3,T:3,D:2,K:2,C:1,P:3};
-const KWP=[[/autorsk|experiment|performan|cirkus|dokument|site-specific|kolektiv|improviz|současn|hudební inscenace|taneč|nonverbál|loutk/i,2],[/premiér/i,2],[/Bambušek|Klimešov|Schmiedt|Dušková|Zelenka|Vagnerov|Hanuš|Farma v jeskyni|VOSTO5|Depresivní děti|SKUTR|Kolonie|Pokorn|Havelka/i,2]];
-const KWN=[[/pro děti|pohádk|vánoč|mikuláš|princezn|rodinn|nejmenší|koncert|silvestr|muzikál|mejdan|stand-?up/i,-4]];
-function score(k,list,f){let s=list.reduce((a,x)=>Math.max(a,VW[x.c]||2),0)*2;const t=f[0]+' '+(f[1]||'')+' '+(f[2]||'')+' '+list.map(x=>x.tag).join(' ');for(const [r,w] of KWP)if(r.test(t))s+=w;for(const [r,w] of KWN)if(r.test(t))s+=w;if(f[7])s+=.5;if(f[2])s+=.5;if(f[1])s+=.3;return s+Math.min(list.length,4)*.2}
+// Algoritmus vkusu pro divadla. Skóre = scéna + obsah (klíčová slova) + aktuálnost (premiéra, poslední termíny, brzy) - rodinné/zábavní; výběr navíc střídá scény. Uprav váhy podle sebe.
+const VW={Z:5,H:5,A:5,V:4,J:4,N:4,I:4,E:4,S:4,Y:4,W:3,P:3,L:3,F:3,T:3,D:2,K:2,C:1};
+const NOH=new Set(['V','T','N','A','D','W']); // scény, kde web ukazuje jen nejbližší termíny
+const KWP=[
+[/autorsk|experiment|performativ|postdramat|kolektivní|site-specific|dokument|nonverbál|loutk|objekt|taneč|pohybov|cirkus|improviz/i,'autorská tvorba',2.5],
+[/premiér/i,'premiéra',2],
+[/současn|aktuáln|společensk|politick|identit|feminis|queer|migra|válk|klima|generac/i,'současné téma',1.5],
+[/absurdn|groteska|černá komedie|poetick|surreál/i,'absurdní/poetické',1],
+[/Bambušek|Klimešov|Schmiedt|Dušková|Zelenka|Vagnerov|Hanuš|Farma v jeskyni|VOSTO5|Depresivní děti|SKUTR|Kolonie|Pokorn|Havelka|Kopecký|Davidová/i,'tvůrci z tvého okruhu',2]];
+const KWN=[[/pro děti|pohádk|vánoč|mikuláš|princezn|rodinn|nejmenší|koncert|silvestr|muzikál|mejdan|stand-?up|kabaret|zábavn|veselohra|bulvár/i,'−rodinné/zábavní',-4]];
+function score(k,list,f){
+  const t=f[0]+' '+(f[1]||'')+' '+(f[2]||'')+' '+list.map(x=>x.tag).join(' ');
+  const best=list.reduce((a,x)=>(VW[x.c]||2)>(VW[a]||2)?x.c:a,list[0].c);
+  let s=(VW[best]||2)*1.5;const why=[];
+  for(const [r,n,w] of KWP)if(r.test(t)){s+=w;why.push(n)}
+  for(const [r,n,w] of KWN)if(r.test(t)){s+=w;why.push(n)}
+  if(!NOH.has(best)&&(TOT[k]||list.length)<=2){s+=1.5;why.push('poslední termíny')}
+  if(list[0].day<=plus(2))s+=1;
+  if(f[7])s+=.5;if(f[2])s+=.5;if(f[1])s+=.3;
+  return {s,why,best}
+}
 function collect(){
   const m={};const F=cf(),D=cat==='film'?window.D0:DD;
   for(const day of Object.keys(D).sort()){ if(!inRange(day))continue;
@@ -118,7 +134,12 @@ function collect(){
   if(cat==='divadlo'&&q)keys=keys.filter(k=>((F[k]||[k])[0]+' '+((F[k]||[])[1]||'')).toLowerCase().includes(q));
   keys=keys.filter(k=>!(F[k]||[])[4]);
   const sc={};const byT=(a,b)=>(m[a][0].day+m[a][0].t).localeCompare(m[b][0].day+m[b][0].t);
-  if(cat==='divadlo'){for(const k of keys)sc[k]=score(k,m[k],F[k]||[k]);keys.sort((a,b)=>sc[b]-sc[a]||byT(a,b))}
+  if(cat==='divadlo'){
+    for(const k of keys)sc[k]=score(k,m[k],F[k]||[k]);
+    const pool=keys.slice().sort((a,b)=>sc[b].s-sc[a].s||byT(a,b)),out=[],cnt={};
+    while(pool.length){let bi=0,bv=-1e9;for(let i=0;i<pool.length;i++){const x=sc[pool[i]];const v=x.s-1.2*(cnt[x.best]||0);if(v>bv+1e-9){bv=v;bi=i}}
+      const k=pool.splice(bi,1)[0];cnt[sc[k].best]=(cnt[sc[k].best]||0)+1;out.push(k)}
+    keys=out}
   else keys.sort((a,b)=>((F[b]||[])[3]||0)-((F[a]||[])[3]||0)||byT(a,b));
   return {m,keys,sc};
 }
@@ -134,20 +155,22 @@ function render(){
   if(cat==='vystava'){
     main.insertAdjacentHTML('beforeend','<div class="empty">Výstavy přidáme v dalším kroku.</div>');return;}
   const F=cf();
-  const {m,keys}=collect();
+  const {m,keys,sc}=collect();
   if(!keys.length){
     main.insertAdjacentHTML('beforeend','<div class="empty">Na tohle období není v programu kin nic od 17:00.</div>'.replace('kin',cat==='film'?'kin':'divadel').replace(' od 17:00',cat==='film'?' od 17:00':''));
   }
+  if(window.IO)window.IO.disconnect();
   const vis=cat==='divadlo'?keys.slice(0,lim):keys;
-  if(cat==='divadlo'&&keys.length)main.insertAdjacentHTML('beforeend','<div class="note gap0">'+((vf.size||q)?'Nalezeno her: '+keys.length:'Top '+Math.min(lim,keys.length)+' z '+keys.length+' podle tvého vkusu')+'</div>');
+  if(cat==='divadlo'&&keys.length)main.insertAdjacentHTML('beforeend','<div class="note gap0">'+((vf.size||q)?'Nalezeno her: '+keys.length:'Seřazeno podle tvého vkusu · '+keys.length+' her')+'</div>');
   for(const k of vis){
-    const f=F[k]||[k];const tier=f[3]||0;const list=m[k];
+    const f=F[k]||[k];const tier=f[3]||0;const list=m[k];const why=((sc[k]||{}).why||[]).filter(x=>x[0]!=='−').slice(0,2);
     const shown=list.slice(0,5).map(s=>'<span class="chip">'+(tab==='dnes'?'':lab(s.day)+' ')+s.t+' · '+cn(s.c)+'</span>').join('');
     const more=list.length>5?'<span class="chip">+'+(list.length-5)+'</span>':'';
     const h=hue(k);const ph=f[7]?'<div class="poster" style="background:url('+f[7]+') center/cover"></div>':'<div class="poster" style="background:linear-gradient(160deg,hsl('+h+',70%,42%),hsl('+((h+60)%360)+',65%,22%))">'+f[0]+'</div>';
-    main.insertAdjacentHTML('beforeend','<button class="card" data-k="'+k+'">'+ph+'<div class="info"><div class="t">'+f[0]+'</div>'+(f[1]?'<div class="m">'+f[1]+'</div>':'')+(f[5]?'<div class="m">'+f[5]+'</div>':'')+'<div class="chips">'+shown+more+'</div></div>'+(cat==='film'?rt(f):'')+'</button>');
+    main.insertAdjacentHTML('beforeend','<button class="card" data-k="'+k+'">'+ph+'<div class="info"><div class="t">'+f[0]+'</div>'+(f[1]?'<div class="m">'+f[1]+'</div>':'')+(f[5]?'<div class="m">'+f[5]+'</div>':'')+(why.length?'<div>'+why.map(w=>'<span class="badge b1" style="margin-right:4px">'+w+'</span>').join('')+'</div>':'')+'<div class="chips">'+shown+more+'</div></div>'+(cat==='film'?rt(f):'')+'</button>');
   }
   if(vis.length<keys.length)main.insertAdjacentHTML('beforeend','<button class="more" id="more">Zobrazit dalších '+Math.min(15,keys.length-vis.length)+' (zbývá '+(keys.length-vis.length)+')</button>');
+  if(vis.length<keys.length&&window.IntersectionObserver){window.IO=new IntersectionObserver(es=>{if(es[0].isIntersecting){lim+=15;render()}},{rootMargin:'300px'});window.IO.observe($('more'))}
 }
 function openSheet(k){
   const f=cf()[k]||[k];const {m}=collect();const list=(m[k]||[]);
@@ -161,7 +184,7 @@ $('main').addEventListener('click',e=>{if(e.target.closest('#more')){lim+=15;ren
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('sheet').hidden=true});
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.t;lim=15;[...$('tabs').children].forEach(x=>x.classList.toggle('on',x===b));render()});
 $('cat').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cat=b.dataset.c;lim=15;[...$('cat').children].forEach(x=>x.classList.toggle('on',x===b));$('tabs').style.display=cat==='vystava'?'none':'flex';buildFlt();render()});
-fetch('divadla.json?'+Date.now()).then(r=>r.json()).then(j=>{FD=j.F;DD=j.D;VEN=j.venues||{};buildFlt();render()}).catch(()=>{});
+fetch('divadla.json?'+Date.now()).then(r=>r.json()).then(j=>{FD=j.F;DD=j.D;VEN=j.venues||{};for(const d in DD)if(d>=today)for(const e of DD[d])TOT[e[2]]=(TOT[e[2]]||0)+1;buildFlt();render()}).catch(()=>{});
 fetch('data.json?'+Date.now()).then(r=>r.json()).then(j=>{F=j.F;D=j.D;window.D0=D;render()}).catch(()=>{document.getElementById('main').textContent='Data se nepodařilo načíst.'});
 </script>
 </body>
