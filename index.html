@@ -22,8 +22,8 @@ h1{font-size:22px;letter-spacing:-.3px}
 .seg{display:flex;gap:6px;margin-top:12px}
 .seg button{flex:1;padding:10px 6px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-weight:600}
 .seg button.on{background:linear-gradient(135deg,var(--ac),var(--ac2));border-color:transparent;color:#fff}
-.tabs{display:flex;gap:6px;margin-top:10px}
-.tabs button{padding:7px 14px;border-radius:99px;border:1px solid var(--line);font-size:14px;color:var(--mu)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tabs button{padding:7px 12px;border-radius:99px;border:1px solid var(--line);font-size:14px;color:var(--mu)}
 .tabs button.on{color:var(--tx);border-color:var(--ac)}
 .opt{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:var(--mu)}
 .flt{display:none;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -42,6 +42,7 @@ h1{font-size:22px;letter-spacing:-.3px}
 <button class="on" data-t="dnes">Dnes</button>
 <button data-t="tyden">Tento týden</button>
 <button data-t="mesic">Tento měsíc</button>
+<button data-t="pristi">Příští měsíc</button>
 </div>
 <div class="flt" id="flt"></div>
 </header>
@@ -101,7 +102,8 @@ const lab=s=>{const [y,m,d]=s.split('-').map(Number);return DN[new Date(y,m-1,d)
 const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
 let tab='dnes',cat='film',vf=new Set(),q='',lim=15,vo=false,TOT={};
 const $=id=>document.getElementById(id);
-const inRange=s=>tab==='dnes'?s===today:tab==='tyden'?(s>=today&&s<=plus(6)):(s>=today&&s.slice(0,7)===today.slice(0,7));
+const NM=(()=>{const d=new Date(now.getFullYear(),now.getMonth()+1,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)})();
+const inRange=s=>tab==='dnes'?s===today:tab==='tyden'?(s>=today&&s<=plus(6)):tab==='pristi'?s.slice(0,7)===NM:(s>=today&&s.slice(0,7)===today.slice(0,7));
 const cf=()=>cat==='film'?F:FD;
 const cn=c=>cat==='film'?CIN[c]:(VEN[c]||c);
 // Algoritmus vkusu pro divadla. Skóre = scéna + obsah (klíčová slova) + aktuálnost (premiéra, poslední termíny, brzy) - rodinné/zábavní; výběr navíc střídá scény. Uprav váhy podle sebe.
@@ -156,6 +158,7 @@ function render(){
     main.insertAdjacentHTML('beforeend','<div class="empty">Výstavy přidáme v dalším kroku.</div>');return;}
   const F=cf();
   const {m,keys,sc}=collect();
+  if(!keys.length&&tab==='pristi'&&cat==='film'){main.insertAdjacentHTML('beforeend','<div class="empty">Kina zatím program na příští měsíc nezveřejnila.</div>');return}
   if(!keys.length){
     main.insertAdjacentHTML('beforeend','<div class="empty">Na tohle období není v programu kin nic od 17:00.</div>'.replace('kin',cat==='film'?'kin':'divadel').replace(' od 17:00',cat==='film'?' od 17:00':''));
   }
