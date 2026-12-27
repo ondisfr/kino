@@ -406,27 +406,32 @@ export async function posters(db, limit = 60) {
 // Doplní popis, plakát a tvůrce z detailu hry (obecně, bez ohledu na web). Každá hra se zkouší jen jednou.
 export async function details(db, limit = 200) {
   db.G = db.G || {};
-  const todo = Object.keys(db.F).filter((k) => db.U && db.U[k] && !db.G[k] && (!db.F[k][2] || !db.F[k][1] || !db.F[k][7])).slice(0, limit);
+  const todo = Object.keys(db.F).filter((k) => db.U && db.U[k] && db.G[k] !== 2 && (!db.F[k][2] || !db.F[k][1] || !db.F[k][7])).slice(0, limit);
   let i = 0, got = 0;
   async function worker() {
     while (i < todo.length) {
       const k = todo[i++];
-      db.G[k] = 1;
+      db.G[k] = 2;
       try {
         const $ = cheerio.load(await get(db.U[k]));
         const f = db.F[k];
         const meta = (s) => clean($(s).attr("content") || "");
         if (!f[7]) {
           let img = meta('meta[property="og:image"]') || meta('meta[name="twitter:image"]');
-          if (!img) img = $("main img, article img, .content img, img").map((_, x) => $(x).attr("src") || $(x).attr("data-src") || "").get().find((u) => /upload|images|foto|plakat/i.test(u) && !/logo|icon|sprite|\.svg/i.test(u)) || "";
+          if (!img) {
+            const cand = $("img").filter((_, x) => !/alignleft|logo|icon/i.test($(x).attr("class") || "")).map((_, x) => $(x).attr("src") || $(x).attr("data-src") || "").get().filter((u) => /upload|images|foto|plakat|\/\d{4}\/\d{2}\//i.test(u) && !/logo|icon|sprite|\.svg|facebook|instagram/i.test(u));
+            img = (cand.find((u) => /hlavni|plakat|poster/i.test(u)) || cand[0] || "").replace(/-\d+x\d+(?=\.\w+$)/, "");
+          }
           if (img) f[7] = new URL(img, db.U[k]).href;
         }
         $("script,style,nav,header,footer,noscript").remove();
         if (!f[2]) {
-          let d = meta('meta[property="og:description"]') || meta('meta[name="description"]');
+          let d = meta('meta[property="og:description"]') || (meta('meta[name="description"]').length >= 40 ? meta('meta[name="description"]') : "");
           if (!d) {
-            const ps = $("p").map((_, x) => clean($(x).text())).get().filter((t) => t.length > 90 && t.length < 1200 && !/cookies|©/i.test(t));
-            d = ps.sort((a, b) => b.length - a.length)[0] || "";
+            const ps = $("p").map((_, x) => clean($(x).text())).get().filter((t) => t.length > 25 && t.length < 1200 && !/cookies|©|^Režie|^Hrají|Premiéra|vstupenk/i.test(t));
+            const big = ps.filter((t) => t.length > 90).sort((a, b) => b.length - a.length)[0];
+            d = big || ps.slice(0, 4).join(" ");
+            if (d.length < 60) d = "";
           }
           if (d) f[2] = d.slice(0, 600);
         }
@@ -435,9 +440,9 @@ export async function details(db, limit = 200) {
           $("p,li,div,tr,h1,h2,h3,h4").append("\n");
           const txt = $("body").text();
           const pick = (re) => { const m = txt.match(re); return m ? clean(m[1]).replace(/[,;.]+$/, "") : ""; };
-          const rez = pick(/Režie(?: a [a-zěščřžýáíé]+)?\s*[:\u2013-]\s*([^\n]{2,100})/i);
-          const aut = pick(/(?:Autor|Autorka|Text|Námět)\s*[:\u2013-]\s*([^\n]{2,100})/i);
-          const hra = pick(/(?:Hrají|Hraje|Obsazení)\s*[:\u2013-]\s*([^\n]{2,120})/i);
+          const rez = pick(/^\s*Režie(?: a [a-zěščřžýáíé]+)?\s*[:\u2013-]?\s*([^\n]{2,100})$/im);
+          const aut = pick(/^\s*(?:Autor|Autorka)\s*[:\u2013-]?\s*([^\n]{2,100})$/im) || pick(/^\s*(?:Text|Námět)\s*[:\u2013-]\s*([^\n]{2,100})$/im);
+          const hra = pick(/^\s*(?:Hrají(?: a zpívají)?|Hraje|Obsazení)\s*[:\u2013-]?\s*([^\n]{2,120})$/im);
           const parts = [];
           if (rez) parts.push("režie: " + rez);
           if (aut) parts.push("autor: " + aut);
