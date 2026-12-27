@@ -406,12 +406,12 @@ export async function posters(db, limit = 60) {
 // Doplní popis, plakát a tvůrce z detailu hry (obecně, bez ohledu na web). Každá hra se zkouší jen jednou.
 export async function details(db, limit = 200) {
   db.G = db.G || {};
-  const todo = Object.keys(db.F).filter((k) => db.U && db.U[k] && db.G[k] !== 2 && (!db.F[k][2] || !db.F[k][1] || !db.F[k][7])).slice(0, limit);
+  const todo = Object.keys(db.F).filter((k) => db.U && db.U[k] && db.G[k] !== 3 && (!db.F[k][2] || !db.F[k][1] || !db.F[k][7])).slice(0, limit);
   let i = 0, got = 0;
   async function worker() {
     while (i < todo.length) {
       const k = todo[i++];
-      db.G[k] = 2;
+      db.G[k] = 3;
       try {
         const $ = cheerio.load(await get(db.U[k]));
         const f = db.F[k];
@@ -419,7 +419,7 @@ export async function details(db, limit = 200) {
         if (!f[7]) {
           let img = meta('meta[property="og:image"]') || meta('meta[name="twitter:image"]');
           if (!img) {
-            const cand = $("img").filter((_, x) => !/alignleft|logo|icon/i.test($(x).attr("class") || "")).map((_, x) => $(x).attr("src") || $(x).attr("data-src") || "").get().filter((u) => /upload|images|foto|plakat|\/\d{4}\/\d{2}\//i.test(u) && !/logo|icon|sprite|\.svg|facebook|instagram/i.test(u));
+            const cand = $("img").filter((_, x) => !/alignleft|logo|icon/i.test($(x).attr("class") || "")).map((_, x) => [$(x).attr("data-src"), $(x).attr("data-lazy-src"), $(x).attr("data-original"), $(x).attr("src")].filter(Boolean)).get().flat().filter((u) => /upload|images|foto|plakat|\/\d{4}\/\d{2}\//i.test(u) && !/logo|icon|sprite|\.svg|facebook|instagram/i.test(u));
             img = (cand.find((u) => /hlavni|plakat|poster/i.test(u)) || cand[0] || "").replace(/-\d+x\d+(?=\.\w+$)/, "");
           }
           if (img) f[7] = new URL(img, db.U[k]).href;
@@ -432,6 +432,10 @@ export async function details(db, limit = 200) {
             const big = ps.filter((t) => t.length > 90).sort((a, b) => b.length - a.length)[0];
             d = big || ps.slice(0, 4).join(" ");
             if (d.length < 60) d = "";
+            if (!d) {
+              const leaf = $("div,td,li,span,section").filter((_, x) => $(x).children().length === 0).map((_, x) => clean($(x).text())).get().filter((t) => t.length > 90 && t.length < 900 && !/cookies|©|^Režie|^Hrají|vstupenk/i.test(t));
+              d = leaf.sort((a, b) => b.length - a.length)[0] || "";
+            }
           }
           if (d) f[2] = d.slice(0, 600);
         }
