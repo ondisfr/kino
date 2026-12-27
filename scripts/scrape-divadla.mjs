@@ -403,6 +403,59 @@ export async function posters(db, limit = 60) {
   return got + "/" + todo.length;
 }
 
+// Doplní popis, plakát a tvůrce z detailu hry (obecně, bez ohledu na web). Každá hra se zkouší jen jednou.
+export async function details(db, limit = 200) {
+  db.G = db.G || {};
+  const todo = Object.keys(db.F).filter((k) => db.U && db.U[k] && !db.G[k] && (!db.F[k][2] || !db.F[k][1] || !db.F[k][7])).slice(0, limit);
+  let i = 0, got = 0;
+  async function worker() {
+    while (i < todo.length) {
+      const k = todo[i++];
+      db.G[k] = 1;
+      try {
+        const $ = cheerio.load(await get(db.U[k]));
+        const f = db.F[k];
+        const meta = (s) => clean($(s).attr("content") || "");
+        if (!f[7]) {
+          let img = meta('meta[property="og:image"]') || meta('meta[name="twitter:image"]');
+          if (!img) img = $("main img, article img, .content img, img").map((_, x) => $(x).attr("src") || $(x).attr("data-src") || "").get().find((u) => /upload|images|foto|plakat/i.test(u) && !/logo|icon|sprite|\.svg/i.test(u)) || "";
+          if (img) f[7] = new URL(img, db.U[k]).href;
+        }
+        $("script,style,nav,header,footer,noscript").remove();
+        if (!f[2]) {
+          let d = meta('meta[property="og:description"]') || meta('meta[name="description"]');
+          if (!d) {
+            const ps = $("p").map((_, x) => clean($(x).text())).get().filter((t) => t.length > 90 && t.length < 1200 && !/cookies|©/i.test(t));
+            d = ps.sort((a, b) => b.length - a.length)[0] || "";
+          }
+          if (d) f[2] = d.slice(0, 600);
+        }
+        if (!f[1]) {
+          $("br").replaceWith("\n");
+          $("p,li,div,tr,h1,h2,h3,h4").append("\n");
+          const txt = $("body").text();
+          const pick = (re) => { const m = txt.match(re); return m ? clean(m[1]).replace(/[,;.]+$/, "") : ""; };
+          const rez = pick(/Režie(?: a [a-zěščřžýáíé]+)?\s*[:\u2013-]\s*([^\n]{2,100})/i);
+          const aut = pick(/(?:Autor|Autorka|Text|Námět)\s*[:\u2013-]\s*([^\n]{2,100})/i);
+          const hra = pick(/(?:Hrají|Hraje|Obsazení)\s*[:\u2013-]\s*([^\n]{2,120})/i);
+          const parts = [];
+          if (rez) parts.push("režie: " + rez);
+          if (aut) parts.push("autor: " + aut);
+          if (hra) parts.push("hrají: " + hra);
+          if (parts.length) f[1] = parts.join(" · ").slice(0, 160);
+        }
+        got++;
+      } catch (e) {}
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  // popisy, které se opakují u více her, jsou obecný text webu
+  const cnt = {};
+  for (const k of Object.keys(db.F)) if (db.F[k][2]) cnt[db.F[k][2]] = (cnt[db.F[k][2]] || 0) + 1;
+  for (const k of Object.keys(db.F)) if (db.F[k][2] && cnt[db.F[k][2]] >= 3) db.F[k][2] = "";
+  return got + "/" + todo.length;
+}
+
 async function main() {
   const file = "divadla.json";
   const db = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { F: {}, D: {} };
@@ -441,6 +494,7 @@ async function main() {
   const rep = merge(db, all, t);
   console.log("Sloučeno:", all.length, "představení, scény:", rep.join(" "));
   console.log("Plakáty:", await posters(db));
+  console.log("Detaily:", await details(db));
   db.updated = new Date().toISOString();
   fs.writeFileSync(file, JSON.stringify(db));
 }
