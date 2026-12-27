@@ -106,7 +106,7 @@ const now=new Date(), today=ds(now);
 const plus=n=>{const d=new Date(now);d.setDate(d.getDate()+n);return ds(d)};
 const lab=s=>{const [y,m,d]=s.split('-').map(Number);return DN[new Date(y,m-1,d).getDay()]+' '+d+'. '+m+'.'};
 const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
-let tab='dnes',cat='film',vf=new Set(),q='',lim=15,vo=false,TOT={};
+let tab='dnes',cat='film',vf=new Set(),q='',lim=10,vo=false,TOT={};
 let FV={};try{FV=JSON.parse(localStorage.getItem('kdv_fav')||'{}')}catch(e){}
 const updFavBtn=()=>{const b=document.querySelector('#cat [data-c="moje"]');const n=Object.keys(FV).length;if(b)b.textContent='★ Moje'+(n?' ('+n+')':'')};
 const saveFav=()=>{try{localStorage.setItem('kdv_fav',JSON.stringify(FV))}catch(e){}updFavBtn()};
@@ -158,8 +158,8 @@ function collect(){
 const rt=f=>{const r=f[6]||[];const x=(l,v)=>'<span'+(v==null?' class="na"':'')+'>'+l+' <b>'+(v==null?'–':v)+'</b></span>';return '<div class="rate">'+x('RT',r[0]!=null?r[0]+'%':null)+x('MC',r[1])+'</div>'};
 const TL=['Bez odhadu vkusu','Střední shoda','Vysoká shoda','Velmi vysoká shoda'];
 function buildFlt(){const e=$('flt');if(cat!=='divadlo'){e.innerHTML='';e.style.display='none';return}e.style.display='flex';e.innerHTML='<input id="q" type="search" placeholder="Hledat hru nebo autora…">'+'<button class="fb tg" id="tg">Scény'+(vf.size?' ('+vf.size+')':'')+(vo?' ▴':' ▾')+'</button>'+(vo?Object.keys(VEN).map(c=>'<button class="fb'+(vf.has(c)?' on':'')+'" data-c="'+c+'">'+VEN[c]+'</button>').join(''):'');$('q').value=q}
-$('flt').addEventListener('click',e=>{if(e.target.closest('#tg')){vo=!vo;buildFlt();return}const b=e.target.closest('.fb');if(!b||!b.dataset.c)return;const c=b.dataset.c;vf.has(c)?vf.delete(c):vf.add(c);lim=15;buildFlt();render()});
-$('flt').addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value.trim().toLowerCase();lim=15;render()}});
+$('flt').addEventListener('click',e=>{if(e.target.closest('#tg')){vo=!vo;buildFlt();return}const b=e.target.closest('.fb');if(!b||!b.dataset.c)return;const c=b.dataset.c;vf.has(c)?vf.delete(c):vf.add(c);lim=10;buildFlt();render()});
+$('flt').addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value.trim().toLowerCase();lim=10;render()}});
 function render(){
   const main=$('main');
   const keep=main.querySelector('style');
@@ -183,8 +183,8 @@ function render(){
     const h=hue(k);const ph=f[7]?'<div class="poster" style="background:url('+f[7]+') center/cover"></div>':'<div class="poster" style="background:linear-gradient(160deg,hsl('+h+',70%,42%),hsl('+((h+60)%360)+',65%,22%))">'+f[0]+'</div>';
     main.insertAdjacentHTML('beforeend','<button class="card" data-k="'+k+'">'+star+ph+'<div class="info"><div class="t">'+f[0]+'</div>'+(f[1]?'<div class="m">'+f[1]+'</div>':'')+(f[5]?'<div class="m">'+f[5]+'</div>':'')+(why.length?'<div>'+why.map(w=>'<span class="badge b1" style="margin-right:4px">'+w+'</span>').join('')+'</div>':'')+'<div class="chips">'+shown+more+'</div></div>'+(cat==='film'?rt(f):'')+'</button>');
   }
-  if(vis.length<keys.length)main.insertAdjacentHTML('beforeend','<button class="more" id="more">Zobrazit dalších '+Math.min(15,keys.length-vis.length)+' (zbývá '+(keys.length-vis.length)+')</button>');
-  if(vis.length<keys.length&&window.IntersectionObserver){window.IO=new IntersectionObserver(es=>{if(es[0].isIntersecting){lim+=15;render()}},{rootMargin:'300px'});window.IO.observe($('more'))}
+  if(vis.length<keys.length)main.insertAdjacentHTML('beforeend','<button class="more" id="more">Zobrazit dalších '+Math.min(10,keys.length-vis.length)+' (zbývá '+(keys.length-vis.length)+')</button>');
+  if(vis.length<keys.length&&window.IntersectionObserver){window.IO=new IntersectionObserver(es=>{if(es[0].isIntersecting){lim+=10;render()}},{rootMargin:'300px'});window.IO.observe($('more'))}
 }
 function favRows(){
   const rows=[],seen=new Set();
@@ -210,7 +210,7 @@ function icsDl(){
   const {rows}=favRows();const p=n=>String(n).padStart(2,'0');
   const f=d=>d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'T'+p(d.getHours())+p(d.getMinutes())+'00';
   const esc=x=>String(x).replace(/([,;\\])/g,'\\$1');
-  const stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+  const stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,10)+'Z';
   const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Kam dnes vecer//CS'];
   rows.forEach((r,i)=>{const [y,mo,d]=r.day.split('-').map(Number),[hh,mm]=r.tm.split(':').map(Number);
     L.push('BEGIN:VEVENT','UID:kdv'+i+'-'+r.day+r.tm.replace(':','')+'@kino','DTSTAMP:'+stamp,'DTSTART:'+f(new Date(y,mo-1,d,hh,mm)),'DTEND:'+f(new Date(y,mo-1,d,hh,mm+120)),'SUMMARY:'+esc(r.title),'LOCATION:'+esc(r.ven),'END:VEVENT')});
@@ -225,12 +225,12 @@ function openSheet(k){
     for(const s of byDay[d])h+='<div class="row"><span>'+s.t+' · '+cn(s.c)+'</span><small>'+(s.tag||'')+'</small></div>';}
   $('panel').innerHTML=h;$('sheet').hidden=false;$('x').onclick=()=>$('sheet').hidden=true;
 }
-$('main').addEventListener('click',e=>{if(e.target.closest('#more')){lim+=15;render();return}
+$('main').addEventListener('click',e=>{if(e.target.closest('#more')){lim+=10;render();return}
   if(e.target.closest('#ics')){icsDl();return}
   const st=e.target.closest('.star,.rs');if(st){const id=st.dataset.id;if(FV[id])delete FV[id];else FV[id]=1;saveFav();if(cat==='moje'){render();return}st.classList.toggle('on',!!FV[id]);st.textContent=FV[id]?'★':'☆';return}const b=e.target.closest('.card');if(b)openSheet(b.dataset.k)});
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('sheet').hidden=true});
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.t;lim=15;[...$('tabs').children].forEach(x=>x.classList.toggle('on',x===b));render()});
-$('cat').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cat=b.dataset.c;lim=15;[...$('cat').children].forEach(x=>x.classList.toggle('on',x===b));$('tabs').style.display=(cat==='vystava'||cat==='moje')?'none':'flex';buildFlt();render()});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.t;lim=10;[...$('tabs').children].forEach(x=>x.classList.toggle('on',x===b));render()});
+$('cat').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cat=b.dataset.c;lim=10;[...$('cat').children].forEach(x=>x.classList.toggle('on',x===b));$('tabs').style.display=(cat==='vystava'||cat==='moje')?'none':'flex';buildFlt();render()});
 fetch('divadla.json?'+Date.now()).then(r=>r.json()).then(j=>{FD=j.F;DD=j.D;VEN=j.venues||{};for(const d in DD)if(d>=today)for(const e of DD[d])TOT[e[2]]=(TOT[e[2]]||0)+1;buildFlt();render()}).catch(()=>{});
 fetch('data.json?'+Date.now()).then(r=>r.json()).then(j=>{F=j.F;D=j.D;window.D0=D;render()}).catch(()=>{document.getElementById('main').textContent='Data se nepodařilo načíst.'});
 </script>
