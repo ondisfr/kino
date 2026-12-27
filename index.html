@@ -74,6 +74,17 @@ main{padding:8px 16px 40px;display:grid;gap:12px}
 .card .t{padding-right:28px}
 .rs{font-size:22px;color:var(--ac);padding:0 6px}
 .fav .day:first-of-type{margin-top:6px}
+.seg2{display:flex;gap:6px;margin:6px 0 10px}.seg2 button{flex:1;padding:8px;border-radius:10px;border:1px solid var(--mu);background:transparent;color:var(--mu);font:inherit}.seg2 .on{color:var(--ac);border-color:var(--ac)}
+.fg{padding:10px 12px;margin-bottom:10px;border:1px solid rgba(128,128,128,.3);border-radius:12px}
+.fg .h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fl{font-size:14px;padding:3px 0;color:var(--mu)}.fl b{color:inherit}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.cal .wd{font-size:11px;color:var(--mu)}
+.cd{aspect-ratio:1;border-radius:8px;border:1px solid rgba(128,128,128,.25);background:transparent;color:inherit;font:inherit;font-size:14px;position:relative;padding:0}
+.cd.has{border-color:var(--ac)}.cd.sel{background:var(--ac);color:#fff}.cd.today{font-weight:700}
+.cd i{position:absolute;bottom:2px;left:0;right:0;font-size:9px;font-style:normal;color:var(--ac)}.cd.sel i{color:#fff}
+.cn{display:flex;justify-content:space-between;align-items:center;margin:4px 0 8px}.cn button{background:none;border:0;color:inherit;font-size:22px;padding:4px 14px}
+.dl{margin-top:12px}
 </style>
 </main>
 
@@ -194,28 +205,46 @@ function favRows(){
   rows.sort((a,b)=>(a.day+a.tm).localeCompare(b.day+b.tm));
   return {rows,seen}
 }
+let FM='list',CM=null,CMO=null;
+const MN=['Leden','Únor','Březen','Duben','Květen','Červen','Červenec','Srpen','Září','Říjen','Listopad','Prosinec'];
 function renderFav(){
   const main=$('main');const ids=Object.keys(FV);
   if(!ids.length){main.insertAdjacentHTML('beforeend','<div class="empty">Zatím nemáš nic označeného.<br>Hvězdičkou ☆ na kartě filmu nebo hry si ho uložíš sem.</div>');return}
   const {rows,seen}=favRows();
-  let h='';let cur='';
-  if(rows.length)h+='<button class="more" id="ics">Přidat do kalendáře (.ics)</button>';
-  for(const r of rows){if(r.day!==cur){cur=r.day;h+='<div class="day">'+(r.day===today?'Dnes · ':'')+lab(r.day)+'</div>'}
-    h+='<div class="row"><span>'+r.tm+' · <b>'+r.title+'</b> · '+r.ven+'</span><button class="rs on" data-id="'+r.id+'">★</button></div>'}
-  const nodate=ids.filter(id=>!seen.has(id));
-  if(nodate.length){h+='<div class="day">Bez nadcházejících termínů</div>';for(const id of nodate){const FF=id[0]==='f'?F:FD;h+='<div class="row"><span>'+(FF[id.slice(2)]||[id.slice(2)])[0]+'</span><button class="rs on" data-id="'+id+'">★</button></div>'}}
+  let h='<div class="seg2"><button data-fm="list"'+(FM==='list'?' class="on"':'')+'>Seznam</button><button data-fm="cal"'+(FM==='cal'?' class="on"':'')+'>Kalendář</button></div>';
+  h+=FM==='cal'?calHtml(rows):listHtml(rows,seen,ids);
   main.insertAdjacentHTML('beforeend','<div class="fav">'+h+'</div>')
 }
-function icsDl(){
-  const {rows}=favRows();const p=n=>String(n).padStart(2,'0');
-  const f=d=>d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'T'+p(d.getHours())+p(d.getMinutes())+'00';
-  const esc=x=>String(x).replace(/([,;\\])/g,'\\$1');
-  const stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,10)+'Z';
-  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Kam dnes vecer//CS'];
-  rows.forEach((r,i)=>{const [y,mo,d]=r.day.split('-').map(Number),[hh,mm]=r.tm.split(':').map(Number);
-    L.push('BEGIN:VEVENT','UID:kdv'+i+'-'+r.day+r.tm.replace(':','')+'@kino','DTSTAMP:'+stamp,'DTSTART:'+f(new Date(y,mo-1,d,hh,mm)),'DTEND:'+f(new Date(y,mo-1,d,hh,mm+120)),'SUMMARY:'+esc(r.title),'LOCATION:'+esc(r.ven),'END:VEVENT')});
-  L.push('END:VCALENDAR');
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([L.join('\r\n')],{type:'text/calendar'}));a.download='moje-kalendar.ics';document.body.appendChild(a);a.click();a.remove()
+function listHtml(rows,seen,ids){
+  const g={},order=[];
+  for(const r of rows){if(!g[r.id]){g[r.id]={title:r.title,days:{},dk:[]};order.push(r.id)}
+    const o=g[r.id],k=r.day+'|'+r.ven;if(!o.days[k]){o.days[k]={day:r.day,ven:r.ven,t:[]};o.dk.push(k)}o.days[k].t.push(r.tm)}
+  let h='';
+  for(const id of order){const o=g[id];
+    h+='<div class="fg"><div class="h"><b>'+o.title+'</b><button class="rs on" data-id="'+id+'">★</button></div>';
+    for(const k of o.dk){const d=o.days[k];h+='<div class="fl">'+(d.day===today?'<b>Dnes</b> · ':'')+lab(d.day)+' · <b>'+d.t.join(', ')+'</b> · '+d.ven+'</div>'}
+    h+='</div>'}
+  const nd=ids.filter(id=>!seen.has(id));
+  if(nd.length){h+='<div class="day">Bez nadcházejících termínů</div>';for(const id of nd){const FF=id[0]==='f'?F:FD;h+='<div class="fg"><div class="h"><b>'+(FF[id.slice(2)]||[id.slice(2)])[0]+'</b><button class="rs on" data-id="'+id+'">★</button></div></div>'}}
+  return h
+}
+function calHtml(rows){
+  if(!CMO)CMO=today.slice(0,7);
+  const [y,m]=CMO.split('-').map(Number);const p=n=>String(n).padStart(2,'0');
+  const by={};for(const r of rows)(by[r.day]=by[r.day]||[]).push(r);
+  const off=(new Date(y,m-1,1).getDay()+6)%7,nd=new Date(y,m,0).getDate();
+  let h='<div class="cn"><button data-cm="-1">‹</button><b>'+MN[m-1]+' '+y+'</b><button data-cm="1">›</button></div><div class="cal">';
+  for(const w of ['Po','Út','St','Čt','Pá','So','Ne'])h+='<div class="wd">'+w+'</div>';
+  for(let i=0;i<off;i++)h+='<div></div>';
+  if(!CM||CM.slice(0,7)!==CMO)CM=(today.slice(0,7)===CMO&&today)||null;
+  for(let d=1;d<=nd;d++){const iso=y+'-'+p(m)+'-'+p(d);const n=(by[iso]||[]).length;const ti=new Set((by[iso]||[]).map(r=>r.id)).size;
+    h+='<button class="cd'+(n?' has':'')+(iso===CM?' sel':'')+(iso===today?' today':'')+'" data-cd="'+iso+'">'+d+(n?'<i>'+'●'.repeat(Math.min(ti,3))+'</i>':'')+'</button>'}
+  h+='</div><div class="dl">';
+  if(CM){const L=(by[CM]||[]);h+='<div class="day">'+(CM===today?'Dnes · ':'')+lab(CM)+'</div>';
+    if(!L.length)h+='<div class="fl">Nic označeného.</div>';
+    for(const r of L)h+='<div class="fg"><div class="h"><span><b>'+r.tm+'</b> · <b>'+r.title+'</b><br><span class="fl">'+r.ven+'</span></span></div></div>'}
+  else h+='<div class="fl">Vyber den.</div>';
+  return h+'</div>'
 }
 function openSheet(k){
   const f=cf()[k]||[k];const {m}=collect();const list=(m[k]||[]);
@@ -226,7 +255,9 @@ function openSheet(k){
   $('panel').innerHTML=h;$('sheet').hidden=false;$('x').onclick=()=>$('sheet').hidden=true;
 }
 $('main').addEventListener('click',e=>{if(e.target.closest('#more')){lim+=10;render();return}
-  if(e.target.closest('#ics')){icsDl();return}
+  const fm=e.target.closest('[data-fm]');if(fm){FM=fm.dataset.fm;render();return}
+  const cn=e.target.closest('[data-cm]');if(cn){const [y,m]=CMO.split('-').map(Number);const d=new Date(y,m-1+Number(cn.dataset.cm),1);CMO=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');CM=null;render();return}
+  const cd=e.target.closest('[data-cd]');if(cd){CM=cd.dataset.cd;render();return}
   const st=e.target.closest('.star,.rs');if(st){const id=st.dataset.id;if(FV[id])delete FV[id];else FV[id]=1;saveFav();if(cat==='moje'){render();return}st.classList.toggle('on',!!FV[id]);st.textContent=FV[id]?'★':'☆';return}const b=e.target.closest('.card');if(b)openSheet(b.dataset.k)});
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('sheet').hidden=true});
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.t;lim=10;[...$('tabs').children].forEach(x=>x.classList.toggle('on',x===b));render()});
