@@ -418,12 +418,12 @@ async function genericDesc(url) {
 
 export async function details(db, limit = 200) {
   db.G = db.G || {};
-  const todo = Object.keys(db.F).filter((k) => db.U && db.U[k] && db.G[k] !== 4 && (!db.F[k][2] || !db.F[k][1] || !db.F[k][7])).slice(0, limit);
+  const todo = Object.keys(db.F).filter((k) => db.U && db.U[k] && db.G[k] !== 5 && (!db.F[k][2] || !db.F[k][1] || !db.F[k][7])).slice(0, limit);
   let i = 0, got = 0;
   async function worker() {
     while (i < todo.length) {
       const k = todo[i++];
-      db.G[k] = 4;
+      db.G[k] = 5;
       try {
         const $ = cheerio.load(await get(db.U[k]));
         const f = db.F[k];
@@ -439,7 +439,7 @@ export async function details(db, limit = 200) {
         $("script,style,nav,header,footer,noscript").remove();
         if (!f[2]) {
           let d = meta('meta[property="og:description"]') || (meta('meta[name="description"]').length >= 40 ? meta('meta[name="description"]') : "");
-          if (d && d === (await genericDesc(db.U[k]))) d = "";
+          if (d && (d === (await genericDesc(db.U[k])) || (db.B || []).includes(d))) d = "";
           if (!d) {
             const ps = $("p").map((_, x) => clean($(x).text())).get().filter((t) => t.length > 25 && t.length < 1200 && !/cookies|©|^Režie|^Hrají|Premiéra|vstupenk/i.test(t));
             const big = ps.filter((t) => t.length > 90).sort((a, b) => b.length - a.length)[0];
@@ -475,7 +475,15 @@ export async function details(db, limit = 200) {
   // popisy, které se opakují u více her, jsou obecný text webu
   const cnt = {};
   for (const k of Object.keys(db.F)) if (db.F[k][2]) cnt[db.F[k][2]] = (cnt[db.F[k][2]] || 0) + 1;
-  for (const k of Object.keys(db.F)) if (db.F[k][2] && cnt[db.F[k][2]] >= 3) db.F[k][2] = "";
+  for (const k of Object.keys(db.F)) {
+    const dd = db.F[k][2];
+    if (dd && cnt[dd] >= 3) {
+      db.F[k][2] = "";
+      db.G[k] = 0;
+      db.B = db.B || [];
+      if (!db.B.includes(dd)) db.B.push(dd);
+    }
+  }
   return got + "/" + todo.length;
 }
 
@@ -517,7 +525,7 @@ async function main() {
   const rep = merge(db, all, t);
   console.log("Sloučeno:", all.length, "představení, scény:", rep.join(" "));
   console.log("Plakáty:", await posters(db));
-  console.log("Detaily:", await details(db));
+  console.log("Detaily:", await details(db), await details(db));
   db.updated = new Date().toISOString();
   fs.writeFileSync(file, JSON.stringify(db));
 }
