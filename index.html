@@ -105,7 +105,7 @@ const inRange=s=>tab==='dnes'?s===today:tab==='tyden'?(s>=today&&s<=plus(6)):(s>
 const cf=()=>cat==='film'?F:FD;
 const cn=c=>cat==='film'?CIN[c]:(VEN[c]||c);
 // Algoritmus vkusu pro divadla: váhy scén (0-5), klíčová slova a jména (+), rodinné a komerční věci (-). Uprav podle sebe.
-const VW={Z:5,H:5,A:5,V:4,J:4,N:4,I:4,E:4,S:4,Y:4,W:3,L:3,F:3,T:3,D:2,K:2,C:1,P:1};
+const VW={Z:5,H:5,A:5,V:4,J:4,N:4,I:4,E:4,S:4,Y:4,W:3,L:3,F:3,T:3,D:2,K:2,C:1,P:3};
 const KWP=[[/autorsk|experiment|performan|cirkus|dokument|site-specific|kolektiv|improviz|současn|hudební inscenace|taneč|nonverbál|loutk/i,2],[/premiér/i,2],[/Bambušek|Klimešov|Schmiedt|Dušková|Zelenka|Vagnerov|Hanuš|Farma v jeskyni|VOSTO5|Depresivní děti|SKUTR|Kolonie|Pokorn|Havelka/i,2]];
 const KWN=[[/pro děti|pohádk|vánoč|mikuláš|princezn|rodinn|nejmenší|koncert|silvestr|muzikál|mejdan|stand-?up/i,-4]];
 function score(k,list,f){let s=list.reduce((a,x)=>Math.max(a,VW[x.c]||2),0)*2;const t=f[0]+' '+(f[1]||'')+' '+(f[2]||'')+' '+list.map(x=>x.tag).join(' ');for(const [r,w] of KWP)if(r.test(t))s+=w;for(const [r,w] of KWN)if(r.test(t))s+=w;if(f[7])s+=.5;if(f[2])s+=.5;if(f[1])s+=.3;return s+Math.min(list.length,4)*.2}
