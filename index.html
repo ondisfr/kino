@@ -163,8 +163,8 @@ function render(){
     main.insertAdjacentHTML('beforeend','<div class="empty">Na tohle období není v programu kin nic od 17:00.</div>'.replace('kin',cat==='film'?'kin':'divadel').replace(' od 17:00',cat==='film'?' od 17:00':''));
   }
   if(window.IO)window.IO.disconnect();
-  const vis=cat==='divadlo'?keys.slice(0,lim):keys;
-  if(cat==='divadlo'&&keys.length)main.insertAdjacentHTML('beforeend','<div class="note gap0">'+((vf.size||q)?'Nalezeno her: '+keys.length:'Seřazeno podle tvého vkusu · '+keys.length+' her')+'</div>');
+  const vis=keys.slice(0,lim);
+  if(keys.length)main.insertAdjacentHTML('beforeend','<div class="note gap0">'+(cat==='film'?'Seřazeno podle shody s tvým vkusem · '+keys.length+' filmů':(vf.size||q)?'Nalezeno her: '+keys.length:'Seřazeno podle tvého vkusu · '+keys.length+' her')+'</div>');
   for(const k of vis){
     const f=F[k]||[k];const tier=f[3]||0;const list=m[k];const why=((sc[k]||{}).why||[]).filter(x=>x[0]!=='−').slice(0,2);
     const shown=list.slice(0,5).map(s=>'<span class="chip">'+(tab==='dnes'?'':lab(s.day)+' ')+s.t+' · '+cn(s.c)+'</span>').join('');
