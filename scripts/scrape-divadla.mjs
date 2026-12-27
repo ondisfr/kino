@@ -19,7 +19,7 @@ async function get(url) {
   return r.text();
 }
 
-export const VENUES = { Z: "Na zábradlí", W: "Švandovo divadlo", H: "Studio Hrdinů", V: "Venuše ve Švehlovce", J: "Jatka78", D: "Dejvické divadlo", K: "Činoherní klub", L: "Divadlo v Dlouhé", P: "Pod Palmovkou", Y: "Ypsilonka", A: "Alfredvedvoře", F: "La Fabrika", C: "Divadlo v Celetné", N: "Ponec", T: "Studio Alta", I: "Divadlo Disk", E: "Divadlo Letí" };
+export const VENUES = { Z: "Na zábradlí", W: "Švandovo divadlo", H: "Studio Hrdinů", V: "Venuše ve Švehlovce", J: "Jatka78", D: "Dejvické divadlo", K: "Činoherní klub", L: "Divadlo v Dlouhé", P: "Pod Palmovkou", Y: "Ypsilonka", A: "Alfredvedvoře", F: "La Fabrika", C: "Divadlo v Celetné", N: "Ponec", T: "Studio Alta", I: "Divadlo Disk", E: "Divadlo Letí", S: "Vzlet" };
 
 // Divadlo Na zábradlí: .event-item, datum v kotvě id="eventD-M-RRRR" těsně před ním
 export function zabradli(html) {
@@ -312,6 +312,25 @@ export function disk(html, todayIso) {
   return out;
 }
 
+// Vzlet (Vršovice): a.wpa9-event, den + zkratka měsíce, čas, název
+export function vzlet(html, todayIso) {
+  const $ = cheerio.load(html);
+  const out = [];
+  $("a.wpa9-event").each((_, el) => {
+    const c = $(el);
+    const dm = clean(c.find(".event-meta-date-day").first().text()).match(/^(\d{1,2})\s*(\D+)/);
+    const t = hhmm(c.find(".event-meta-date-time").first().text());
+    const title = clean(c.find(".event-title").first().text());
+    if (!dm || !t || !title) return;
+    const mon = monthNo(dm[2]);
+    if (!mon || /^(Diskuze s tvůrci|Dramaturgický úvod)/i.test(title)) return;
+    const cls = (c.attr("class") || "").split(/\s+/);
+    const tag = [["divadlo", "divadlo"], ["vosto5", "VOSTO5"], ["rodinny-vzlet", "rodinné"], ["vzlet-talk", "talk"], ["koncert", "koncert"]].filter(([k]) => cls.includes(k)).map(([, v]) => v).join(" · ");
+    out.push({ date: roll(+dm[1], mon, todayIso), time: t, venue: "S", url: c.attr("href") || "", title, sub: "", tag });
+  });
+  return out;
+}
+
 // Obecná stránka místa na GoOut: události jsou v JSON-LD (name, startDate, url, image)
 export function goout(html, venue) {
   const $ = cheerio.load(html);
@@ -406,6 +425,7 @@ async function main() {
     ["Studio Alta", async () => alta(await get("https://studioalta.cz/"), t)],
     ["Divadlo Disk", async () => disk(await get("https://www.divadlodisk.cz/program"), t)],
     ["Divadlo Letí", async () => goout(await get("https://goout.net/cs/divadlo-leti/pzbhkpf/events/"), "E")],
+    ["Vzlet", async () => vzlet(await get("https://vzlet.cz/program/"), t)],
     ["Ypsilonka", async () => { const o = []; for (const [mm] of monthsFrom(t, 6)) { try { o.push(...ypsilonka(await get(`https://www.ypsilonka.cz/program-a-nakup/mesic/${mm}`), t)); } catch (e) {} } return o; }],
   ];
   for (const [name, fn] of sources) {
