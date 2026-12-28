@@ -42,9 +42,9 @@ function dox(html) {
   for (const c of html.split("entry grid-col-3 entry-events").slice(1)) {
     const cat = clean((c.match(/entry-meta-category[\s\S]*?entry-meta-value">([\s\S]*?)<\/span>/) || [])[1] || "");
     if (!/výstav/i.test(cat)) continue;
-    const m = c.match(/<h3 class="entry-title">\s*<a href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/); if (!m) continue;
+    const m = c.match(/<h3 class\s*=\s*"entry-title">\s*<a href\s*=\s*"([^"]+)"[^>]*>([\s\S]*?)<\/a>/); if (!m) continue;
     const r = parseRange(c); if (!r) continue;
-    const ven = clean((c.match(/entry-meta-place[^>]*>\s*<span class="entry-meta-value">([^<]+)/) || [])[1] || "DOX").replace("Centrum současného umění DOX", "DOX");
+    const ven = clean((c.match(/entry-meta-place[^>]*>\s*<span class\s*=\s*"entry-meta-value">([^<]+)/) || [])[1] || "DOX").replace("Centrum současného umění DOX", "DOX");
     const img = (c.match(/data-srcset="(https?:[^\s"]+)/) || c.match(/<img[^>]+src="(https?:[^"]+)"/) || [])[1];
     out.push({ t: clean(m[2]), v: ven, ...r, u: m[1], p: img || null });
   }
