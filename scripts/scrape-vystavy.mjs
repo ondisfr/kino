@@ -50,10 +50,63 @@ function dox(html) {
   }
   return out;
 }
+const P2=n=>String(n).padStart(2,"0");
+const iso=(y,m,d)=>y+"-"+P2(m)+"-"+P2(d);
+function dates(seg){
+  let m=seg.match(/data-datetime-start\s*=\s*"(\d{4}-\d\d-\d\d)"[\s\S]*?data-datetime-end\s*=\s*"(\d{4}-\d\d-\d\d)"/);
+  if(m)return {f:m[1],to:m[2]};
+  const t=clean(seg);
+  m=t.match(/(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(\d{4}))?\s*(?:–|—|-)\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/);
+  if(m){const ty=+m[6];let fy=m[3]?+m[3]:ty;let f=iso(fy,+m[2],+m[1]);const to=iso(ty,+m[5],+m[4]);if(f>to&&!m[3])f=iso(ty-1,+m[2],+m[1]);return {f,to}}
+  m=t.match(/(\d{1,2})\s*[\/.]\s*(\d{1,2})\s*[\/.]\s*(\d{4})\s*(?:–|—|-)\s*(\d{1,2})\s*[\/.]\s*(\d{1,2})\s*[\/.]\s*(\d{4})/);
+  if(m)return {f:iso(+m[3],+m[2],+m[1]),to:iso(+m[6],+m[5],+m[4])};
+  m=t.match(/(?:do|until|to)\s+(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/i);
+  if(m)return {f:null,to:iso(+m[3],+m[2],+m[1])};
+  return null;
+}
+function generic(html,base,urlRe,opt){
+  opt=opt||{};
+  const A=[...html.matchAll(/<a\s[^>]*?href\s*=\s*"([^"#]+)"[^>]*>/g)].map(x=>({u:(()=>{try{return new URL(x[1],base).href}catch{return null}})(),i:x.index,tag:x[0]})).filter(a=>a.u&&urlRe.test(a.u)&&a.u!==base);
+  const runs=[];for(const a of A){const l=runs[runs.length-1];if(l&&l.u===a.u){l.last=a.i;l.tags.push(a.tag)}else runs.push({u:a.u,first:a.i,last:a.i,tags:[a.tag]})}
+  const seen={},out=[];
+  runs.forEach((r,k)=>{if(seen[r.u])return;seen[r.u]=1;
+    const nextFirst=runs.slice(k+1).find(x=>x.u!==r.u);const end=nextFirst?nextFirst.first:Math.min(html.length,r.first+2500);
+    const seg=html.slice(r.first,Math.min(end,r.first+3500));const pre=html.slice(Math.max(0,r.first-500),r.first);
+    let d=dates(seg)||dates(pre);if(!d)return;
+    let t=null;for(const g of r.tags){const mm=g.match(/(?:aria-label|title)\s*=\s*"([^"]{3,160})"/);if(mm){t=clean(mm[1]);break}}
+    if(!t){const hh=seg.match(/<h[1-5][^>]*>([\s\S]*?)<\/h[1-5]>/)||pre.match(/<h[1-5][^>]*>([\s\S]*?)<\/h[1-5]>/);if(hh)t=clean(hh[1])}
+    if(!t||t.length<3)return;
+    const im=seg.match(/<img[^>]+(?:data-src|src)\s*=\s*"(https?:[^"]+|\/[^"]+)"/)||seg.match(/url\(['"]?([^'")]+)/)||pre.match(/<img[^>]+src\s*=\s*"([^"]+)"/);
+    out.push({t,...d,u:r.u,p:im?im[1]:null});
+  });
+  return out;
+}
+function kampa(html) {
+  const out = [];
+  for (const c of html.split("<article").slice(1)) {
+    const u = (c.match(/edgtf-pli-link"\s*href\s*=\s*"([^"]+)"/) || [])[1];
+    const t = clean((c.match(/edgtf-pli-title[^>]*>([\s\S]*?)<\/h4>/) || [])[1] || "");
+    const f = (c.match(/data-datetime-start\s*=\s*"([\d-]+)"/) || [])[1];
+    const to = (c.match(/data-datetime-end\s*=\s*"([\d-]+)"/) || [])[1];
+    const p = (c.match(/<img[^>]+src\s*=\s*"([^"]+)"[^>]*wp-post-image/) || [])[1];
+    if (u && t && f && to) out.push({ t, v: "Museum Kampa", f, to, u, p: p || null });
+  }
+  return out;
+}
+const gv = (venue, re, fix) => (html, u) => generic(html, u, re).map(x => ({ ...x, v: venue })).map(fix || (x => x)).filter(Boolean);
+const jmFix = x => /^Vernisáž|^Komentovan|^Přednáška|^Workshop/i.test(x.t) ? null : { ...x, t: x.t.replace(/^Výstava\s+/i, "") };
+const RUD = /\/cs\/vystavy\/(prave-probiha|pripravujeme)\/[^\/]+\/?$/;
+const JM = /\/program-a-vzdelavani\/vystavy\/\d+\/?$/;
 const SOURCES = [
   ["GHMP", "https://www.ghmp.cz/vystavy/", ghmp],
   ["UPM", "https://www.upm.cz/cs/vystavy", upm],
   ["DOX", "https://www.dox.cz/program", dox],
+  ["Museum Kampa", "https://www.museumkampa.cz/vystavy/", kampa],
+  ["Rudolfinum", "https://www.galerierudolfinum.cz/cs/vystavy/prave-probiha/", gv("Rudolfinum", RUD)],
+  ["Rudolfinum připravované", "https://www.galerierudolfinum.cz/cs/vystavy/pripravujeme/", gv("Rudolfinum", RUD)],
+  ["Židovské muzeum", "https://www.jewishmuseum.cz/program-a-vzdelavani/vystavy/", gv("Židovské muzeum", JM, jmFix)],
+  ["Židovské muzeum krátkodobé", "https://www.jewishmuseum.cz/program-a-vzdelavani/vystavy/kratkodobe/", gv("Židovské muzeum", JM, jmFix)],
+  ["Národní muzeum", "https://www.nm.cz/navstivte-nas/program/vystavy", gv("Národní muzeum", /\/program\/vystavy\/[^\/]+\/?$/)],
 ];
 let old = {};
 try { old = JSON.parse(fs.readFileSync("vystavy.json", "utf8")).E || {}; } catch {}
@@ -62,9 +115,10 @@ for (const [n, u, fn] of SOURCES) {
   try {
     const html = await get(u);
     console.log(n, "html", html.length, "entry-events", html.split("entry-events").length - 1);
-    const l = fn(html);
+    const l = fn(html, u);
     console.log(n, l.length);
     for (const x of l) {
+      if (!x.f) x.f = x.to < today ? x.to : today;
       if (x.to < today || (new Date(x.to) - new Date(x.f)) / 864e5 > 900) continue;
       const k = slug(x.v + " " + x.t);
       E[k] = { t: x.t, v: x.v, f: x.f, to: x.to, u: abs(x.u, u), p: x.p ? abs(x.p, u) : null, d: null };
