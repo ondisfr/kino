@@ -85,6 +85,7 @@ main{padding:8px 16px 40px;display:grid;gap:12px}
 .cd i{position:absolute;bottom:2px;left:0;right:0;font-size:9px;font-style:normal;color:var(--ac)}.cd.sel i{color:#fff}
 .cn{display:flex;justify-content:space-between;align-items:center;margin:4px 0 8px}.cn button{background:none;border:0;color:inherit;font-size:22px;padding:4px 14px}
 .dl{margin-top:12px}
+.sw{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0}.sw .dot{margin:0;width:24px;height:24px}
 .dot{display:inline-block;width:16px;height:16px;border-radius:50%;vertical-align:middle;margin-right:8px;border:2px solid rgba(255,255,255,.25);padding:0}
 .cd i{display:flex;justify-content:center;gap:2px}.cd i u{width:6px;height:6px;border-radius:50%;display:block}
 .cd.sel{background:var(--line);color:var(--tx);border-color:var(--tx)}
@@ -123,7 +124,7 @@ const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
 let tab='dnes',cat='film',vf=new Set(),q='',lim=15,vo=false,TOT={},ext=false;
 let FV={};try{FV=JSON.parse(localStorage.getItem('kdv_fav')||'{}')}catch(e){}
 const updFavBtn=()=>{const b=document.querySelector('#cat [data-c="moje"]');const n=Object.keys(FV).length;if(b)b.textContent='★ Moje'+(n?' ('+n+')':'')};
-const PAL=['#ff7a45','#b66cff','#2ec4b6','#ffd166','#4cc9f0','#ef476f','#80ed99','#f78fb3'];
+const PAL=Array.from({length:30},(_,i)=>'hsl('+Math.round((i*137.508)%360)+','+(i%2?'72%':'88%')+','+(i%3===0?'62%':i%3===1?'52%':'70%')+')');
 const col=id=>PAL[((FV[id]||1)-1)%PAL.length];
 const nextCol=()=>{const c=PAL.map(()=>0);for(const k in FV)c[((FV[k]||1)-1)%PAL.length]++;return c.indexOf(Math.min(...c))+1};
 const saveFav=()=>{try{localStorage.setItem('kdv_fav',JSON.stringify(FV))}catch(e){}updFavBtn()};
@@ -213,7 +214,7 @@ function favRows(){
   rows.sort((a,b)=>(a.day+a.tm).localeCompare(b.day+b.tm));
   return {rows,seen}
 }
-let FM='list',CM=null,CMO=null;
+let FM='list',CM=null,CMO=null,OPENC=null;
 const MN=['Leden','Únor','Březen','Duben','Květen','Červen','Červenec','Srpen','Září','Říjen','Listopad','Prosinec'];
 function renderFav(){
   const main=$('main');const ids=Object.keys(FV);
@@ -230,6 +231,7 @@ function listHtml(rows,seen,ids){
   let h='';
   for(const id of order){const o=g[id];
     h+='<div class="fg" style="border-left:5px solid '+col(id)+'"><div class="h"><span><button class="dot" data-col="1" data-id="'+id+'" style="background:'+col(id)+'" aria-label="Změnit barvu"></button><b>'+o.title+'</b></span><button class="rs on" data-id="'+id+'">★</button></div>';
+    if(OPENC===id)h+='<div class="sw">'+PAL.map((c,i)=>'<button class="dot" data-pick="'+(i+1)+'" data-id="'+id+'" style="background:'+c+'"></button>').join('')+'</div>';
     for(const k of o.dk){const d=o.days[k];h+='<div class="fl">'+(d.day===today?'<b>Dnes</b> · ':'')+lab(d.day)+' · <b>'+d.t.join(', ')+'</b> · '+d.ven+'</div>'}
     h+='</div>'}
   const nd=ids.filter(id=>!seen.has(id));
@@ -267,7 +269,8 @@ $('main').addEventListener('click',e=>{if(e.target.closest('#more')){lim+=15;ren
   const fm=e.target.closest('[data-fm]');if(fm){FM=fm.dataset.fm;render();return}
   const cn=e.target.closest('[data-cm]');if(cn){const [y,m]=CMO.split('-').map(Number);const d=new Date(y,m-1+Number(cn.dataset.cm),1);CMO=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');CM=null;render();return}
   const cd=e.target.closest('[data-cd]');if(cd){CM=cd.dataset.cd;render();return}
-  const dc=e.target.closest('[data-col]');if(dc){const id=dc.dataset.id;FV[id]=(FV[id]%PAL.length)+1;saveFav();render();return}
+  const dc=e.target.closest('[data-col]');if(dc){OPENC=OPENC===dc.dataset.id?null:dc.dataset.id;render();return}
+  const pk=e.target.closest('[data-pick]');if(pk){FV[pk.dataset.id]=Number(pk.dataset.pick);OPENC=null;saveFav();render();return}
   const st=e.target.closest('.star,.rs');if(st){const id=st.dataset.id;if(FV[id])delete FV[id];else FV[id]=nextCol();saveFav();if(cat==='moje'){render();return}st.classList.toggle('on',!!FV[id]);st.textContent=FV[id]?'★':'☆';return}const b=e.target.closest('.card');if(b)openSheet(b.dataset.k)});
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('sheet').hidden=true});
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.t;lim=15;ext=false;[...$('tabs').children].forEach(x=>x.classList.toggle('on',x===b));render()});
