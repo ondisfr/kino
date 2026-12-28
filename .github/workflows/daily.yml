@@ -23,6 +23,9 @@ jobs:
       - name: Stáhnout program divadel
         continue-on-error: true
         run: node scripts/scrape-divadla.mjs
+      - name: Stáhnout program výstav
+        continue-on-error: true
+        run: node scripts/scrape-vystavy.mjs
       - name: Doplnit plakáty, herce a hodnocení
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
@@ -32,6 +35,6 @@ jobs:
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          git add data.json divadla.json
+          git add data.json divadla.json vystavy.json
           git diff --cached --quiet || git commit -m "Aktualizace dat"
           git push
