@@ -184,8 +184,7 @@ function render(){
   const keep=main.querySelector('style');
   main.innerHTML='';main.appendChild(keep);
   if(cat==='moje'){renderFav();return}
-  if(cat==='vystava'){
-    main.insertAdjacentHTML('beforeend','<div class="empty">Výstavy přidáme v dalším kroku.</div>');return;}
+  if(cat==='vystava'){renderVyst();return}
   const F=cf();
   const {m,keys,sc}=collect();
   if(!keys.length&&tab==='pristi'&&cat==='film'){main.insertAdjacentHTML('beforeend','<div class="empty">Kina zatím program na příští měsíc nezveřejnila.</div>');return}
@@ -211,10 +210,11 @@ function favRows(){
   for(const t of ['f','d']){const Dx=t==='f'?window.D0:DD,FF=t==='f'?F:FD;if(!Dx)continue;
     for(const day of Object.keys(Dx).sort()){if(day<today)continue;
       for(const [tm,c,k] of Dx[day]){const id=t+'|'+k;if(!FV[id])continue;seen.add(id);rows.push({day,tm,id,title:(FF[k]||[k])[0],ven:t==='f'?CIN[c]:(VEN[c]||c)})}}}
+  for(const k of Object.keys(VX)){const e=VX[k],id='v|'+k;if(!FV[id]||e.to<today)continue;seen.add(id);rows.push({day:e.f>today?e.f:today,tm:'',id,title:e.t,ven:e.v,range:true,to:e.to})}
   rows.sort((a,b)=>(a.day+a.tm).localeCompare(b.day+b.tm));
   return {rows,seen}
 }
-let FM='list',CM=null,CMO=null,OPENC=null;
+let FM='list',CM=null,CMO=null,OPENC=null,VX={};
 const MN=['Leden','Únor','Březen','Duben','Květen','Červen','Červenec','Srpen','Září','Říjen','Listopad','Prosinec'];
 function renderFav(){
   const main=$('main');const ids=Object.keys(FV);
@@ -227,21 +227,21 @@ function renderFav(){
 function listHtml(rows,seen,ids){
   const g={},order=[];
   for(const r of rows){if(!g[r.id]){g[r.id]={title:r.title,days:{},dk:[]};order.push(r.id)}
-    const o=g[r.id],k=r.day+'|'+r.ven;if(!o.days[k]){o.days[k]={day:r.day,ven:r.ven,t:[]};o.dk.push(k)}o.days[k].t.push(r.tm)}
+    const o=g[r.id],k=r.day+'|'+r.ven;if(!o.days[k]){o.days[k]={day:r.day,ven:r.ven,t:[],to:r.to};o.dk.push(k)}o.days[k].t.push(r.tm)}
   let h='';
   for(const id of order){const o=g[id];
     h+='<div class="fg" style="border-left:5px solid '+col(id)+'"><div class="h"><span><button class="dot" data-col="1" data-id="'+id+'" style="background:'+col(id)+'" aria-label="Změnit barvu"></button><b>'+o.title+'</b></span><button class="rs on" data-id="'+id+'">★</button></div>';
     if(OPENC===id)h+='<div class="sw">'+PAL.map((c,i)=>'<button class="dot" data-pick="'+(i+1)+'" data-id="'+id+'" style="background:'+c+'"></button>').join('')+'</div>';
-    for(const k of o.dk){const d=o.days[k];h+='<div class="fl">'+(d.day===today?'<b>Dnes</b> · ':'')+lab(d.day)+' · <b>'+d.t.join(', ')+'</b> · '+d.ven+'</div>'}
+    for(const k of o.dk){const d=o.days[k];h+='<div class="fl">'+(d.to?'Výstava · '+d.ven+' · do '+lab(d.to):(d.day===today?'<b>Dnes</b> · ':'')+lab(d.day)+' · <b>'+d.t.join(', ')+'</b> · '+d.ven)+'</div>'}
     h+='</div>'}
   const nd=ids.filter(id=>!seen.has(id));
-  if(nd.length){h+='<div class="day">Bez nadcházejících termínů</div>';for(const id of nd){const FF=id[0]==='f'?F:FD;h+='<div class="fg"><div class="h"><b>'+(FF[id.slice(2)]||[id.slice(2)])[0]+'</b><button class="rs on" data-id="'+id+'">★</button></div></div>'}}
+  if(nd.length){h+='<div class="day">Bez nadcházejících termínů</div>';for(const id of nd){const FF=id[0]==='f'?F:FD;h+='<div class="fg"><div class="h"><b>'+(id[0]==='v'?((VX[id.slice(2)]||{}).t||id.slice(2)):(FF[id.slice(2)]||[id.slice(2)])[0])+'</b><button class="rs on" data-id="'+id+'">★</button></div></div>'}}
   return h
 }
 function calHtml(rows){
   if(!CMO)CMO=today.slice(0,7);
   const [y,m]=CMO.split('-').map(Number);const p=n=>String(n).padStart(2,'0');
-  const by={};for(const r of rows)(by[r.day]=by[r.day]||[]).push(r);
+  const by={};for(const r of rows){if(r.range){const a=new Date(r.day+'T12:00:00'),b=new Date(r.to+'T12:00:00');for(let d=new Date(a),i=0;d<=b&&i<500;d.setDate(d.getDate()+1),i++)(by[ds(d)]=by[ds(d)]||[]).push(r)}else(by[r.day]=by[r.day]||[]).push(r)}
   const off=(new Date(y,m-1,1).getDay()+6)%7,nd=new Date(y,m,0).getDate();
   let h='<div class="cn"><button data-cm="-1">‹</button><b>'+MN[m-1]+' '+y+'</b><button data-cm="1">›</button></div><div class="cal">';
   for(const w of ['Po','Út','St','Čt','Pá','So','Ne'])h+='<div class="wd">'+w+'</div>';
@@ -252,10 +252,40 @@ function calHtml(rows){
   h+='</div><div class="dl">';
   if(CM){const L=(by[CM]||[]);h+='<div class="day">'+(CM===today?'Dnes · ':'')+lab(CM)+'</div>';
     if(!L.length)h+='<div class="fl">Nic označeného.</div>';
-    for(const r of L)h+='<div class="fg" style="border-left:5px solid '+col(r.id)+'"><div class="h"><span><b>'+r.tm+'</b> · <b>'+r.title+'</b><br><span class="fl">'+r.ven+'</span></span></div></div>'}
+    for(const r of L)h+='<div class="fg" style="border-left:5px solid '+col(r.id)+'"><div class="h"><span>'+(r.tm?'<b>'+r.tm+'</b> · ':'Výstava · ')+'<b>'+r.title+'</b><br><span class="fl">'+r.ven+'</span></span></div></div>'}
   else h+='<div class="fl">Vyber den.</div>';
   return h+'</div>'
 }
+const fmt=s=>{const [y,m,d]=s.split('-');return (+d)+'. '+(+m)+'. '+y};
+function vInRange(e){const a=e.f,b=e.to;return tab==='dnes'?(a<=today&&b>=today):tab==='tyden'?(a<=plus(6)&&b>=today):tab==='pristi'?(a.slice(0,7)<=NM&&b.slice(0,7)>=NM):(a<=today.slice(0,7)+'-31'&&b>=today)}
+function vScore(e){let s=0;const why=[];const t=e.t+' '+(e.d||'');
+  if(/současn|experiment|fotograf|nová média|video|instalac|performa|architektur|design|generac|identit|aktivism/i.test(t)){s+=2;why.push('současné umění')}
+  const left=Math.round((new Date(e.to)-new Date(today))/864e5);
+  if(left<=7){s+=3;why.push('končí brzy')}else if(left<=21){s+=1.5;why.push('končí za pár týdnů')}
+  if(e.f>plus(-15)&&e.f<=today){s+=1;why.push('nově otevřená')}
+  if(e.f>today){s+=.5;why.push('připravuje se')}
+  if(/DOX/.test(e.v))s+=1.5;else if(/GHMP/.test(e.v))s+=1;
+  if(e.p)s+=.5;if(e.d)s+=.5;
+  return {s,why}}
+function renderVyst(){
+  const main=$('main');
+  const keys=Object.keys(VX).filter(k=>vInRange(VX[k]));
+  if(!keys.length){main.insertAdjacentHTML('beforeend','<div class="empty">'+(Object.keys(VX).length?'V tomto období nemám žádné výstavy.':'Výstavy se načítají…')+'</div>');return}
+  const sc={};for(const k of keys)sc[k]=vScore(VX[k]);
+  keys.sort((a,b)=>sc[b].s-sc[a].s||VX[a].to.localeCompare(VX[b].to));
+  const vis=keys.slice(0,lim);
+  main.insertAdjacentHTML('beforeend','<div class="note gap0">Seřazeno podle tvého vkusu · '+keys.length+' výstav</div>');
+  for(const k of vis){const e=VX[k];const fk='v|'+k;
+    const star='<span class="star'+(FV[fk]?' on':'')+'" data-id="'+fk+'" role="button" aria-label="Chci vidět">'+(FV[fk]?'★':'☆')+'</span>';
+    const h=hue(k);
+    const ph=e.p?'<div class="poster" style="background:url(\''+e.p+'\') center/cover"></div>':'<div class="poster" style="background:linear-gradient(160deg,hsl('+h+',70%,42%),hsl('+((h+60)%360)+',65%,22%))">'+e.t+'</div>';
+    const why=sc[k].why.slice(0,2);
+    main.insertAdjacentHTML('beforeend','<button class="card" data-k="'+k+'">'+star+ph+'<div class="info"><div class="t">'+e.t+'</div><div class="m">'+e.v+'</div>'+(why.length?'<div>'+why.map(w=>'<span class="badge b1" style="margin-right:4px">'+w+'</span>').join('')+'</div>':'')+'<div class="chips"><span class="chip">'+(e.f>today?'od '+fmt(e.f)+' · ':'')+'do '+fmt(e.to)+'</span></div></div></button>')}
+  if(vis.length<keys.length)main.insertAdjacentHTML('beforeend','<button class="more" id="more">Zobrazit dalších '+Math.min(15,keys.length-vis.length)+' (zbývá '+(keys.length-vis.length)+')</button>')
+}
+function openVyst(k){const e=VX[k];if(!e)return;
+  $('panel').innerHTML='<button class="close" id="x" aria-label="Zavřít">×</button><h2>'+e.t+'</h2><div class="m">'+e.v+'</div><div class="m">'+(e.f>today?'Od '+fmt(e.f)+' ':'')+'Do '+fmt(e.to)+'</div><p>'+(e.d||'Popis zatím chybí.')+'</p><p><a href="'+e.u+'" target="_blank" rel="noopener" style="color:var(--ac)">Web výstavy →</a></p>';
+  $('sheet').hidden=false;$('x').onclick=()=>$('sheet').hidden=true}
 function openSheet(k){
   const f=cf()[k]||[k];const {m}=collect();const list=(m[k]||[]);
   let byDay={};for(const s of list)(byDay[s.day]=byDay[s.day]||[]).push(s);
@@ -271,11 +301,12 @@ $('main').addEventListener('click',e=>{if(e.target.closest('#more')){lim+=15;ren
   const cd=e.target.closest('[data-cd]');if(cd){CM=cd.dataset.cd;render();return}
   const dc=e.target.closest('[data-col]');if(dc){OPENC=OPENC===dc.dataset.id?null:dc.dataset.id;render();return}
   const pk=e.target.closest('[data-pick]');if(pk){FV[pk.dataset.id]=Number(pk.dataset.pick);OPENC=null;saveFav();render();return}
-  const st=e.target.closest('.star,.rs');if(st){const id=st.dataset.id;if(FV[id])delete FV[id];else FV[id]=nextCol();saveFav();if(cat==='moje'){render();return}st.classList.toggle('on',!!FV[id]);st.textContent=FV[id]?'★':'☆';return}const b=e.target.closest('.card');if(b)openSheet(b.dataset.k)});
+  const st=e.target.closest('.star,.rs');if(st){const id=st.dataset.id;if(FV[id])delete FV[id];else FV[id]=nextCol();saveFav();if(cat==='moje'){render();return}st.classList.toggle('on',!!FV[id]);st.textContent=FV[id]?'★':'☆';return}const b=e.target.closest('.card');if(b){if(cat==='vystava')openVyst(b.dataset.k);else openSheet(b.dataset.k)}});
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('sheet').hidden=true});
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.t;lim=15;ext=false;[...$('tabs').children].forEach(x=>x.classList.toggle('on',x===b));render()});
-$('cat').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cat=b.dataset.c;lim=15;ext=false;[...$('cat').children].forEach(x=>x.classList.toggle('on',x===b));$('tabs').style.display=(cat==='vystava'||cat==='moje')?'none':'flex';buildFlt();render()});
+$('cat').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cat=b.dataset.c;lim=15;ext=false;[...$('cat').children].forEach(x=>x.classList.toggle('on',x===b));$('tabs').style.display=cat==='moje'?'none':'flex';buildFlt();render()});
 fetch('divadla.json?'+Date.now()).then(r=>r.json()).then(j=>{FD=j.F;DD=j.D;VEN=j.venues||{};for(const d in DD)if(d>=today)for(const e of DD[d])TOT[e[2]]=(TOT[e[2]]||0)+1;buildFlt();render()}).catch(()=>{});
+fetch('vystavy.json?'+Date.now()).then(r=>r.json()).then(j=>{VX=j.E||{};if(cat==='vystava'||cat==='moje')render()}).catch(()=>{});
 fetch('data.json?'+Date.now()).then(r=>r.json()).then(j=>{F=j.F;D=j.D;window.D0=D;render()}).catch(()=>{document.getElementById('main').textContent='Data se nepodařilo načíst.'});
 </script>
 </body>
