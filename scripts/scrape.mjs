@@ -6,6 +6,11 @@ import * as cheerio from "cheerio";
 
 const UA = "Mozilla/5.0 (compatible; KamDnesVecer/1.0; osobni-appka)";
 const MIN_TIME = "17:00";
+const easter = y => { const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1; return new Date(Date.UTC(y,mo-1,da)); };
+const isoD = d => d.toISOString().slice(0,10);
+const FIXED_HOL = ["01-01","05-01","05-08","07-05","07-06","09-28","10-28","11-17","12-24","12-25","12-26"];
+const isFree = date => { const [y,m,d]=date.split("-").map(Number); const wd=new Date(Date.UTC(y,m-1,d)).getUTCDay(); if(wd===0||wd===6) return true; if(FIXED_HOL.includes(date.slice(5))) return true; const e=easter(y); const gf=new Date(e); gf.setUTCDate(e.getUTCDate()-2); const em=new Date(e); em.setUTCDate(e.getUTCDate()+1); return date===isoD(gf)||date===isoD(em); };
+const minTime = date => isFree(date) ? "00:00" : MIN_TIME;
 const MONTHS = { ledna: 1, února: 2, března: 3, dubna: 4, května: 5, června: 6, července: 7, srpna: 8, září: 9, října: 10, listopadu: 11, prosince: 12 };
 
 const p2 = (n) => String(n).padStart(2, "0");
@@ -289,7 +294,7 @@ export function merge(db, screenings, today) {
   const rows = [];
   const replaced = new Set();
   for (const s of screenings) {
-    if (s.date < today || s.time < MIN_TIME) continue;
+    if (s.date < today || s.time < minTime(s.date)) continue;
     const { title, tag: extra } = parseTitle(s.title);
     if (!title) continue;
     const cands = [title, title.split(":").slice(1).join(":")].filter(Boolean).map(norm);
