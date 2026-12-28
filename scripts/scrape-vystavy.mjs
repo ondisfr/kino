@@ -1,6 +1,6 @@
 import fs from "node:fs";
-const UA = "Mozilla/5.0 (compatible; KamDnesVecer/1.0)";
-const get = async u => { const r = await fetch(u, { headers: { "user-agent": UA, "accept-language": "cs,en;q=0.5" } }); if (!r.ok) throw new Error(r.status + " " + u); return r.text(); };
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+const get = async u => { const r = await fetch(u, { headers: { "user-agent": UA, "accept-language": "cs,en;q=0.5", accept: "text/html,application/xhtml+xml" } }); if (!r.ok) throw new Error(r.status + " " + u); return r.text(); };
 const clean = s => (s || "").replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&ndash;|&#8211;|&mdash;/g, "–").replace(/&amp;/g, "&").replace(/&quot;|&#8220;|&#8221;|&#8222;/g, '"').replace(/&#8217;|&#039;|&#8216;/g, "'").replace(/&hellip;/g, "…").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/\s+/g, " ").trim();
 const today = new Date().toISOString().slice(0, 10);
 const abs = (u, b) => { try { return new URL(u, b).href; } catch { return null; } };
@@ -60,7 +60,9 @@ try { old = JSON.parse(fs.readFileSync("vystavy.json", "utf8")).E || {}; } catch
 const E = {};
 for (const [n, u, fn] of SOURCES) {
   try {
-    const l = fn(await get(u));
+    const html = await get(u);
+    console.log(n, "html", html.length, "entry-events", html.split("entry-events").length - 1);
+    const l = fn(html);
     console.log(n, l.length);
     for (const x of l) {
       if (x.to < today || (new Date(x.to) - new Date(x.f)) / 864e5 > 900) continue;
