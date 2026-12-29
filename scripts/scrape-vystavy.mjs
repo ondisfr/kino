@@ -142,6 +142,36 @@ function camp(html) {
   }
   return out;
 }
+function koop(html) {
+  const out = [];
+  const parts = html.split('articleList_date">');
+  for (let i = 1; i < parts.length; i++) {
+    const pre = parts[i - 1], seg = parts[i];
+    const r = parseRange(seg.split("</time>")[0]); if (!r) continue;
+    const t = clean((seg.match(/articleList_name">([\s\S]*?)<\/h2>/) || [])[1] || ""); if (!t) continue;
+    const hs = [...pre.matchAll(/href="(\/galerie\/vystavy\/[^"]+)"/g)]; if (!hs.length) continue;
+    const is = [...pre.matchAll(/src="(\/ver\/[^"]+)"/g)];
+    const d = clean((seg.match(/articleList_perex">([\s\S]*?)<\/p>/) || [])[1] || "");
+    out.push({ t, v: "Galerie Kooperativy", ...r, u: hs[hs.length - 1][1], p: is.length ? is[is.length - 1][1] : null, d: d.length > 30 ? d : null });
+  }
+  return out;
+}
+async function manes(html) {
+  const links = [...new Set([...html.matchAll(/href="(https:\/\/www\.manes\.cz\/program\/[^"#]+\/)"/g)].map(m => m[1]))];
+  const out = [];
+  for (const l of links.slice(0, 25)) {
+    try {
+      const h = await get(l);
+      const t = clean((h.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || "").replace(/\s*[-–|]\s*Galerie Mánes.*$/, "");
+      const body = clean(h.split("Skip to main content")[1] || "");
+      const r = parseRange(body.slice(0, 2500));
+      if (!t || !r || /festival|market|conference|konference|veletrh|fair|vánoce/i.test(t)) continue;
+      const p = (h.match(/property="og:image"\s+content="([^"]+)"/i) || [])[1];
+      out.push({ t, v: "Galerie Mánes", ...r, u: l, p: p || null });
+    } catch (e) { console.log("manes", l, e.message); }
+  }
+  return out;
+}
 const SOURCES = [
   ["GHMP", "https://www.ghmp.cz/vystavy/", ghmp],
   ["UPM", "https://www.upm.cz/cs/vystavy", upm],
@@ -156,13 +186,9 @@ const SOURCES = [
   ["Fotograf Gallery", "https://admin.fotograf.zone/api/1/events?tags=&locale=cs&type=upcoming&sid=crawler_permanent_session_cs&page=1", fotograf],
   ["CSU Praha", "https://csupraha.cz/aktualne/", csu],
   ["CAMP", "https://praha.camp/vystavy", camp],
-  ["Kooperativa", "https://www.galeriekooperativa.cz/", gx("Galerie Kooperativa", LOOSE)],
+  ["Galerie Kooperativy", "https://www.koop.cz/galerie/vystavy", koop],
+  ["Galerie Mánes", "https://www.manes.cz/program/", manes],
   ["Trafo Gallery", "https://www.trafogallery.cz/", gx("Trafo Gallery", LOOSE)],
-  ["Galerie Mánes", "https://www.galeriemanes.cz/", gx("Galerie Mánes", LOOSE)],
-  ["Karlín Studios", "https://www.karlinstudios.cz/", gx("Karlín Studios", LOOSE)],
-  ["Display", "https://www.display.cz/", gx("Display", LOOSE)],
-  ["Hunt Kastner", "https://www.huntkastner.com/exhibitions/", gx("Hunt Kastner", LOOSE)],
-  ["Polansky Gallery", "https://www.polanskygallery.com/", gx("Polansky Gallery", LOOSE)],
 ];
 let old = {};
 try { old = JSON.parse(fs.readFileSync("vystavy.json", "utf8")).E || {}; } catch {}
@@ -171,7 +197,7 @@ for (const [n, u, fn] of SOURCES) {
   try {
     const html = await get(u);
     console.log(n, "html", html.length, "entry-events", html.split("entry-events").length - 1);
-    const l = fn(html, u);
+    const l = await fn(html, u);
     console.log(n, l.length);
     for (const x of l) {
       if (!x.f) x.f = x.to < today ? x.to : today;
