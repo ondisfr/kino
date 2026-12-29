@@ -185,6 +185,24 @@ async function ng() {
   }
   return out;
 }
+const CM = { ledna: 1, února: 2, března: 3, dubna: 4, května: 5, června: 6, července: 7, srpna: 8, září: 9, října: 10, listopadu: 11, prosince: 12 };
+function khp(html) {
+  const out = [];
+  for (const c of html.split("entry grid-col-1 entry-events").slice(1)) {
+    const cat = clean((c.match(/entry-category[^>]*>([\s\S]*?)<\/h6>/) || [])[1] || "");
+    if (!/výstav/i.test(cat)) continue;
+    const u = (c.match(/href\s*=\s*"([^"]+)"/) || [])[1];
+    const t = clean((c.match(/entry-title[^>]*>([\s\S]*?)<\/h4>/) || [])[1] || "");
+    const m = clean((c.match(/entry-events_terms[^>]*>([\s\S]*?)<\/h5>/) || [])[1] || "");
+    const dd = [...m.matchAll(/(\d{1,2})\.\s*([a-záčďéěíňóřšťúůýž]+)\s+(\d{4})/gi)].map(x => CM[x[2].toLowerCase()] ? iso(+x[3], CM[x[2].toLowerCase()], +x[1]) : null);
+    if (!u || !t || !dd.length || dd.some(x => !x)) continue;
+    let f, to;
+    if (/^do\s/i.test(m)) { f = today; to = dd[0]; } else if (dd.length >= 2) { f = dd[0]; to = dd[1]; } else continue;
+    const p = (c.match(/data-srcset\s*=\s*"(https?:[^\s"]+)/) || [])[1];
+    out.push({ t, v: "Kunsthalle Praha", f, to, u, p: p || null });
+  }
+  return out;
+}
 const SOURCES = [
   ["GHMP", "https://www.ghmp.cz/vystavy/", ghmp],
   ["UPM", "https://www.upm.cz/cs/vystavy", upm],
@@ -200,6 +218,7 @@ const SOURCES = [
   ["CSU Praha", "https://csupraha.cz/aktualne/", csu],
   ["CAMP", "https://praha.camp/vystavy", camp],
   ["Národní galerie", "https://www.ngprague.cz/", ng],
+  ["Kunsthalle Praha", "https://www.kunsthallepraha.org/vystavy", khp],
   ["Galerie Kooperativy", "https://www.koop.cz/galerie/vystavy", koop],
   ["Galerie Mánes", "https://www.manes.cz/program/", manes],
   ["Trafo Gallery", "https://www.trafogallery.cz/", gx("Trafo Gallery", LOOSE)],
