@@ -97,6 +97,21 @@ const gv = (venue, re, fix) => (html, u) => generic(html, u, re).map(x => ({ ...
 const jmFix = x => /^Vernisáž|^Komentovan|^Přednáška|^Workshop/i.test(x.t) ? null : { ...x, t: x.t.replace(/^Výstava\s+/i, "") };
 const RUD = /\/cs\/vystavy\/(prave-probiha|pripravujeme)\/[^\/]+\/?$/;
 const JM = /\/program-a-vzdelavani\/vystavy\/\d+\/?$/;
+function meetfactory(html) {
+  const out = [];
+  for (const c of html.split('<div class="ab-box">').slice(1)) {
+    const cat = clean((c.match(/class="cat"[^>]*>([\s\S]*?)<\/a>/) || [])[1] || "");
+    if (!/galer/i.test(cat)) continue;
+    const u = (c.match(/<h3><a[^>]+href="([^"]+)"/) || [])[1];
+    const t = clean((c.match(/itemprop="name">([\s\S]*?)<\/span>/) || [])[1] || "");
+    const r = parseRange((c.match(/<p class="abb-date"><b>([\s\S]*?)<\/b>/) || [])[1] || "");
+    const p = (c.match(/<img[^>]+src="([^"]+)"/) || [])[1];
+    if (u && t && r) out.push({ t, v: "MeetFactory", ...r, u, p: p || null });
+  }
+  return out;
+}
+const gx = (venue, re) => (html, u) => generic(html, u, re).map(x => ({ ...x, v: venue })).filter(x => !/^(vernis|komentovan|p[řr]edn[áa]ška|workshop|lektorsk|tvo[řr]iv)/i.test(x.t));
+const LOOSE = /\/(vystav[^\/?#]*|exhibitions?|expozice|program|events?|akce|kalendar|calendar|exhibition|vystavy)\/[^\/?#]+\/?$/i;
 const SOURCES = [
   ["GHMP", "https://www.ghmp.cz/vystavy/", ghmp],
   ["UPM", "https://www.upm.cz/cs/vystavy", upm],
@@ -107,6 +122,21 @@ const SOURCES = [
   ["Židovské muzeum", "https://www.jewishmuseum.cz/program-a-vzdelavani/vystavy/", gv("Židovské muzeum", JM, jmFix)],
   ["Židovské muzeum krátkodobé", "https://www.jewishmuseum.cz/program-a-vzdelavani/vystavy/kratkodobe/", gv("Židovské muzeum", JM, jmFix)],
   ["Národní muzeum", "https://www.nm.cz/navstivte-nas/program/vystavy", gv("Národní muzeum", /\/program\/vystavy\/[^\/]+\/?$/)],
+  ["MeetFactory", "https://www.meetfactory.cz/cs/program/galerie", meetfactory],
+  ["Fotograf Gallery", "https://www.fotografgallery.cz/cs/vystavy", gx("Fotograf Gallery", LOOSE)],
+  ["Futura", "https://www.fcca.cz/cs/program", gx("Futura", LOOSE)],
+  ["Tranzit", "https://prague.tranzit.org/cs/program", gx("Tranzit", LOOSE)],
+  ["Czech Photo Centre", "https://www.czechphotocentre.cz/cs/vystavy", gx("Czech Photo Centre", LOOSE)],
+  ["Leica Gallery", "https://www.leica-gallery-prague.com/", gx("Leica Gallery", LOOSE)],
+  ["Galerie Fragner", "https://www.gjf.cz/", gx("Galerie Fragner", LOOSE)],
+  ["CAMP", "https://www.praha.camp/program", gx("CAMP", LOOSE)],
+  ["Kooperativa", "https://www.galeriekooperativa.cz/", gx("Galerie Kooperativa", LOOSE)],
+  ["Trafo Gallery", "https://www.trafogallery.cz/", gx("Trafo Gallery", LOOSE)],
+  ["Galerie Mánes", "https://www.galeriemanes.cz/", gx("Galerie Mánes", LOOSE)],
+  ["Karlín Studios", "https://www.karlinstudios.cz/", gx("Karlín Studios", LOOSE)],
+  ["Display", "https://www.display.cz/", gx("Display", LOOSE)],
+  ["Hunt Kastner", "https://www.huntkastner.com/exhibitions/", gx("Hunt Kastner", LOOSE)],
+  ["Polansky Gallery", "https://www.polanskygallery.com/", gx("Polansky Gallery", LOOSE)],
 ];
 let old = {};
 try { old = JSON.parse(fs.readFileSync("vystavy.json", "utf8")).E || {}; } catch {}
