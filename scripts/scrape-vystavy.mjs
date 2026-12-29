@@ -112,6 +112,15 @@ function meetfactory(html) {
 }
 const gx = (venue, re) => (html, u) => generic(html, u, re).map(x => ({ ...x, v: venue })).filter(x => !/^(vernis|komentovan|p[řr]edn[áa]ška|workshop|lektorsk|tvo[řr]iv)/i.test(x.t));
 const LOOSE = /\/(vystav[^\/?#]*|exhibitions?|expozice|program|events?|akce|kalendar|calendar|exhibition|vystavy)\/[^\/?#]+\/?$/i;
+function fotograf(txt) {
+  const j = JSON.parse(txt); const out = [];
+  for (const e of j.items || []) {
+    if (!e.name || !e.end_date) continue;
+    const ph = e.main_photo && e.main_photo.urls;
+    out.push({ t: clean(e.name), v: /zone/i.test(e.location || "") ? "Fotograf Gallery" : (e.location || "Fotograf Gallery"), f: e.start_date, to: e.end_date, u: "https://www.fotograf.zone/events", p: ph ? (ph.medium || ph.base) : null, d: clean(e.perex || "").slice(0, 900) || null });
+  }
+  return out;
+}
 const SOURCES = [
   ["GHMP", "https://www.ghmp.cz/vystavy/", ghmp],
   ["UPM", "https://www.upm.cz/cs/vystavy", upm],
@@ -123,7 +132,7 @@ const SOURCES = [
   ["Židovské muzeum krátkodobé", "https://www.jewishmuseum.cz/program-a-vzdelavani/vystavy/kratkodobe/", gv("Židovské muzeum", JM, jmFix)],
   ["Národní muzeum", "https://www.nm.cz/navstivte-nas/program/vystavy", gv("Národní muzeum", /\/program\/vystavy\/[^\/]+\/?$/)],
   ["MeetFactory", "https://www.meetfactory.cz/cs/program/galerie", meetfactory],
-  ["Fotograf Gallery", "https://www.fotografgallery.cz/cs/vystavy", gx("Fotograf Gallery", LOOSE)],
+  ["Fotograf Gallery", "https://admin.fotograf.zone/api/1/events?tags=&locale=cs&type=upcoming&sid=crawler_permanent_session_cs&page=1", fotograf],
   ["Futura", "https://www.fcca.cz/cs/program", gx("Futura", LOOSE)],
   ["Tranzit", "https://prague.tranzit.org/cs/program", gx("Tranzit", LOOSE)],
   ["Czech Photo Centre", "https://www.czechphotocentre.cz/cs/vystavy", gx("Czech Photo Centre", LOOSE)],
@@ -151,7 +160,7 @@ for (const [n, u, fn] of SOURCES) {
       if (!x.f) x.f = x.to < today ? x.to : today;
       if (x.to < today || (new Date(x.to) - new Date(x.f)) / 864e5 > 900) continue;
       const k = slug(x.v + " " + x.t);
-      E[k] = { t: x.t, v: x.v, f: x.f, to: x.to, u: abs(x.u, u), p: x.p ? abs(x.p, u) : null, d: null };
+      E[k] = { t: x.t, v: x.v, f: x.f, to: x.to, u: abs(x.u, u), p: x.p ? abs(x.p, u) : null, d: x.d || null };
     }
   } catch (e) { console.log(n, "CHYBA", e.message); }
 }
@@ -159,6 +168,7 @@ if (!Object.keys(E).length) { console.log("Žádná data, ponechávám původní
 let fetched = 0;
 for (const k of Object.keys(E)) {
   const e = E[k], o = old[k];
+  if (e.d) continue;
   if (o && o.d) { e.d = o.d; if (!e.p && o.p) e.p = o.p; continue; }
   if (fetched++ >= 80) continue;
   try {
