@@ -124,7 +124,7 @@ function fotograf(txt) {
 function csu(html) {
   const out = [];
   for (const c of html.split("<h6>Galerie").slice(1)) {
-    const ven = "Galerie" + clean(c.split("</h6>")[0]);
+    const ven = "Galerie " + clean(c.split("</h6>")[0]);
     const m = c.match(/<h3>\s*<a href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/); if (!m) continue;
     const r = parseRange(c.slice(0, 1500)); if (!r) continue;
     out.push({ t: clean(m[2].replace(/<br\s*\/?>/g, " – ")), v: ven, ...r, u: m[1], p: null });
