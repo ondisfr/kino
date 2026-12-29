@@ -1,6 +1,6 @@
 import fs from "node:fs";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
-const get = async u => { const r = await fetch(u, { headers: { "user-agent": UA, "accept-language": "cs,en;q=0.5", accept: "text/html,application/xhtml+xml" } }); if (!r.ok) throw new Error(r.status + " " + u); return r.text(); };
+const get = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(20000), headers: { "user-agent": UA, "accept-language": "cs,en;q=0.5", accept: "text/html,application/xhtml+xml" } }); if (!r.ok) throw new Error(r.status + " " + u); return r.text(); };
 const clean = s => (s || "").replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&ndash;|&#8211;|&mdash;/g, "–").replace(/&amp;/g, "&").replace(/&quot;|&#8220;|&#8221;|&#8222;/g, '"').replace(/&#8217;|&#039;|&#8216;/g, "'").replace(/&hellip;/g, "…").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/\s+/g, " ").trim();
 const today = new Date().toISOString().slice(0, 10);
 const abs = (u, b) => { try { return new URL(u, b).href; } catch { return null; } };
@@ -121,6 +121,27 @@ function fotograf(txt) {
   }
   return out;
 }
+function csu(html) {
+  const out = [];
+  for (const c of html.split("<h6>Galerie").slice(1)) {
+    const ven = "Galerie" + clean(c.split("</h6>")[0]);
+    const m = c.match(/<h3>\s*<a href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/); if (!m) continue;
+    const r = parseRange(c.slice(0, 1500)); if (!r) continue;
+    out.push({ t: clean(m[2].replace(/<br\s*\/?>/g, " – ")), v: ven, ...r, u: m[1], p: null });
+  }
+  return out;
+}
+function camp(html) {
+  const out = [];
+  const sec = (html.split('id="present"')[1] || "").split("</section>")[0];
+  for (const m of sec.matchAll(/<a\s[^>]*href="(\/vystavy\/detail\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const txt = clean(m[2]);
+    const d = txt.match(/(\d{1,2})\/(\d{1,2})\s+(\d{4})\s*(?:–|-)\s*(\d{1,2})\/(\d{1,2})\s+(\d{4})/); if (!d) continue;
+    const t = txt.slice(0, d.index).replace(/^V[ÝY]STAVA\s*/i, "").trim(); if (!t) continue;
+    out.push({ t, v: "CAMP", f: iso(+d[3], +d[2], +d[1]), to: iso(+d[6], +d[5], +d[4]), u: m[1], p: null });
+  }
+  return out;
+}
 const SOURCES = [
   ["GHMP", "https://www.ghmp.cz/vystavy/", ghmp],
   ["UPM", "https://www.upm.cz/cs/vystavy", upm],
@@ -133,12 +154,8 @@ const SOURCES = [
   ["Národní muzeum", "https://www.nm.cz/navstivte-nas/program/vystavy", gv("Národní muzeum", /\/program\/vystavy\/[^\/]+\/?$/)],
   ["MeetFactory", "https://www.meetfactory.cz/cs/program/galerie", meetfactory],
   ["Fotograf Gallery", "https://admin.fotograf.zone/api/1/events?tags=&locale=cs&type=upcoming&sid=crawler_permanent_session_cs&page=1", fotograf],
-  ["Futura", "https://www.fcca.cz/cs/program", gx("Futura", LOOSE)],
-  ["Tranzit", "https://prague.tranzit.org/cs/program", gx("Tranzit", LOOSE)],
-  ["Czech Photo Centre", "https://www.czechphotocentre.cz/cs/vystavy", gx("Czech Photo Centre", LOOSE)],
-  ["Leica Gallery", "https://www.leica-gallery-prague.com/", gx("Leica Gallery", LOOSE)],
-  ["Galerie Fragner", "https://www.gjf.cz/", gx("Galerie Fragner", LOOSE)],
-  ["CAMP", "https://www.praha.camp/program", gx("CAMP", LOOSE)],
+  ["CSU Praha", "https://csupraha.cz/aktualne/", csu],
+  ["CAMP", "https://praha.camp/vystavy", camp],
   ["Kooperativa", "https://www.galeriekooperativa.cz/", gx("Galerie Kooperativa", LOOSE)],
   ["Trafo Gallery", "https://www.trafogallery.cz/", gx("Trafo Gallery", LOOSE)],
   ["Galerie Mánes", "https://www.galeriemanes.cz/", gx("Galerie Mánes", LOOSE)],
