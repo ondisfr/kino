@@ -172,6 +172,19 @@ async function manes(html) {
   }
   return out;
 }
+const NGQ = "query ($eventTypes: [String]!, $filterDate: String, $filterTag: String, $filterCategory: String, $filterSearch: String, $filterBuilding: String, $page: Int, $limit: Int) { events( types: $eventTypes filterDate: $filterDate filterTag: $filterTag filterCategory: $filterCategory filterSearch: $filterSearch filterBuilding: $filterBuilding page: $page limit: $limit ) { has_more_pages current_page data { id name type seo_url_slug { cs en } image_list { url width height } buildings { id name } effective_start_date { timestamp } effective_end_date { timestamp } } } }";
+async function ng() {
+  const r = await fetch("https://admin.www.ngprague.cz/graphql", { method: "POST", signal: AbortSignal.timeout(20000), headers: { accept: "*/*", "content-type": "application/json", "content-language": "cs" }, body: JSON.stringify({ query: NGQ, variables: { limit: 60, eventTypes: ["exhibition"], filterDate: "EXHIBITIONS:NOW", filterTag: null, filterCategory: null, filterBuilding: null, filterSearch: "" } }) });
+  if (!r.ok) throw new Error(r.status + " ng");
+  const j = await r.json(); const out = [];
+  const day = ts => new Date(ts * 1000).toLocaleDateString("sv-SE", { timeZone: "Europe/Prague" });
+  for (const e of (j.data && j.data.events && j.data.events.data) || []) {
+    if (!e.effective_start_date || !e.effective_end_date) continue;
+    const b = ((e.buildings || [])[0] || {}).name;
+    out.push({ t: clean(e.name), v: b && b !== "Jiné" ? "Národní galerie – " + b : "Národní galerie", f: day(e.effective_start_date.timestamp), to: day(e.effective_end_date.timestamp), u: "https://www.ngprague.cz/udalost/" + e.id + "/" + ((e.seo_url_slug && e.seo_url_slug.cs) || ""), p: (e.image_list && e.image_list.url) || null });
+  }
+  return out;
+}
 const SOURCES = [
   ["GHMP", "https://www.ghmp.cz/vystavy/", ghmp],
   ["UPM", "https://www.upm.cz/cs/vystavy", upm],
@@ -186,6 +199,7 @@ const SOURCES = [
   ["Fotograf Gallery", "https://admin.fotograf.zone/api/1/events?tags=&locale=cs&type=upcoming&sid=crawler_permanent_session_cs&page=1", fotograf],
   ["CSU Praha", "https://csupraha.cz/aktualne/", csu],
   ["CAMP", "https://praha.camp/vystavy", camp],
+  ["Národní galerie", "https://www.ngprague.cz/", ng],
   ["Galerie Kooperativy", "https://www.koop.cz/galerie/vystavy", koop],
   ["Galerie Mánes", "https://www.manes.cz/program/", manes],
   ["Trafo Gallery", "https://www.trafogallery.cz/", gx("Trafo Gallery", LOOSE)],
